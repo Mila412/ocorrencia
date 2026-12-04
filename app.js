@@ -2,7 +2,7 @@
   const $ = (id) => document.getElementById(id);
   const cfg = window.APP_CONFIG || {};
   const configured = cfg.SUPABASE_URL && cfg.SUPABASE_ANON_KEY &&
-    !cfg.SUPABASE_URL.includes("https://rurqsxauamffomgzvsof.supabase.co/") && !cfg.SUPABASE_ANON_KEY.includes("sb_publishable_uvvWv1WRMc6Va5_K-zRlQA_dLRRgMVT");
+    !cfg.SUPABASE_URL.includes("https://rurqsxauamffomgzvsof.supabase.co/") && !cfg.SUPABASE_ANON_KEY.includes("sb_publishable_boVNYKdO0F6po6XcyaaIcQ_nGDmgoFG");
 
   const authPanel = $("authPanel");
   const appPanel = $("appPanel");
