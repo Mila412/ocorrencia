@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard Operacional — Frota Atlântico</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- CORREÇÃO 1: Versão atualizada para evitar bug de congelamento no login -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1"></script>
 <style>
   :root{
     --bg:#0f172a; --card:#1e293b; --card2:#243449; --txt:#e2e8f0;
@@ -403,7 +404,7 @@
 /* ============================================================
    1) CONFIGURAÇÃO SUPABASE
    ============================================================ */
-// CORRIGIDO: Removida a barra "/" do final da URL para não quebrar as rotas do Auth
+// CORREÇÃO: URL sem a barra "/" no final
 var SUPABASE_URL = "https://rurqsxauamffomgzvsof.supabase.co";
 var SUPABASE_ANON_KEY = "sb_publishable_boVNYKdO0F6po6XcyaaIcQ_nGDmgoFG";
 
@@ -432,4 +433,6 @@ var ROTAS = [
 ];
 
 var dadosIniciais = [
-  {data:"2026-08-03", carro:"8824140", rota:"048 - S.Sebastião X Term. Águas Claras", classe:"Urbano", horaSaida:"06:00", horaOcorrencia:"07:15", motorista:"Lazaro", agente:"Não há", ocorrencia:"Sem ocor
+  {data:"2026-08-03", carro:"8824140", rota:"048 - S.Sebastião X Term. Águas Claras", classe:"Urbano", horaSaida:"06:00", horaOcorrencia:"07:15", motorista:"Lazaro", agente:"Não há", ocorrencia:"Sem ocorrências", observacoes:"Viagem realizada dentro da normalidade."},
+  {data:"2026-08-03", carro:"882318", rota:"415 - Calçada X Porto de Sauipe", classe:"Executivo", horaSaida:"08:30", horaOcorrencia:"09:10", motorista:"Lazaro", agente:"Carlos Silva", ocorrencia:"Passagem não solicitada", observacoes:"Passageiro sinalizou em cima da hora, motorista seguiu viagem regulamentar."},
+  {data:"2026
