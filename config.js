@@ -7,6 +7,6 @@
   com RLS habilitado e políticas corretas. NUNCA coloque service_role aqui.
 */
 window.APP_CONFIG = {
-  SUPABASE_URL: "https://kgejdurrckstrceejgty.supabase.co",
-  SUPABASE_ANON_KEY: "sb_publishable_uvvWv1WRMc6Va5_K-zRlQA_dLRRgMVT"
+  SUPABASE_URL = "https://rurqsxauamffomgzvsof.supabase.co/",
+  SUPABASE_ANON_KEY = "sb_publishable_boVNYKdO0F6po6XcyaaIcQ_nGDmgoFG"
 };
