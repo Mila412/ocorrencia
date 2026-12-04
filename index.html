@@ -4,7 +4,6 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard Operacional — Frota Atlântico</title>
-<!-- Versão fixa recomendada -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1"></script>
 <style>
   :root{
@@ -410,6 +409,14 @@ var SUPABASE_ANON_KEY = "sb_publishable_boVNYKdO0F6po6XcyaaIcQ_nGDmgoFG";
 var supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
 /* ============================================================
+   1.1) AUTENTICAÇÃO LOCAL (HARDCODED)
+   ============================================================ */
+var USUARIOS_LOCAIS = {
+  "kowalsky.atlantico@gmail.com": { senha: "Atlantico88@2026", role: "admin", nome: "Kowalsky" },
+  "atlanticositedash@gmail.com": { senha: "Atlantico88@2026", role: "comum", nome: "Site Dash" }
+};
+
+/* ============================================================
    2) ROTAS E DADOS INICIAIS
    ============================================================ */
 var ROTAS = [
@@ -486,7 +493,7 @@ function mostrarLoader(show) {
 }
 
 /* ============================================================
-   4) AUTH — LOGIN MANUAL (BYPASS DO SDK) / LOGOUT / PERFIL
+   4) AUTH — LOGIN LOCAL / LOGOUT
    ============================================================ */
 async function fazerLogin(event) {
   event.preventDefault();
@@ -495,81 +502,48 @@ async function fazerLogin(event) {
   const erroEl = document.getElementById('loginErro');
   erroEl.style.display = 'none';
   mostrarLoader(true);
-  
-  console.log("[Auth] Iniciando login manual via fetch...");
 
-  try {
-    // 1. Faz a requisição diretamente para a API de autenticação do Supabase
-    const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'apikey': SUPABASE_ANON_KEY,
-        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
-      },
-      body: JSON.stringify({ email, password: senha })
-    });
+  console.log("[Auth] Tentando login para:", email);
 
-    const data = await response.json();
-    console.log("[Auth] Resposta da API:", data);
+  // Verifica se o email existe na lista de usuários locais
+  const usuario = USUARIOS_LOCAIS[email];
 
-    if (!response.ok) {
-      throw new Error(data.error_description || data.msg || "Erro no login");
-    }
-
-    // 2. Se o login deu certo, salva a sessão manualmente no localStorage
-    // O Supabase-js lê a sessão desta chave específica
-    const storageKey = `sb-${SUPABASE_URL.split('//')[1].split('.')[0]}-auth-token`;
-    localStorage.setItem(storageKey, JSON.stringify(data));
-    console.log("[Auth] Sessão salva manualmente. Recarregando a página...");
-
-    // 3. Recarrega a página para que o Supabase-js detecte a sessão salva e entre no dashboard
-    window.location.reload();
-
-  } catch (err) {
-    console.error("[Auth] Erro no login manual:", err);
-    let msg = "Login falhou. Verifique email e senha.";
+  if (usuario && usuario.senha === senha) {
+    console.log("[Auth] Login aprovado localmente. Role:", usuario.role);
     
-    if (err.message.includes("Invalid login credentials")) {
-      msg = "E-mail ou senha incorretos.";
-    } else if (err.message.includes("Email not confirmed")) {
-      msg = "E-mail não confirmado. Verifique sua caixa de entrada ou desative a confirmação no Supabase.";
-    } else if (err.message) {
-      msg = "Erro: " + err.message;
-    }
+    perfilUsuario = {
+      id: "local-" + email, // ID fictício para não conflitar com o banco
+      email: email,
+      role: usuario.role,
+      nome: usuario.nome
+    };
+
+    // Salva uma flag no navegador para manter o usuário logado ao recarregar
+    localStorage.setItem('frota_auth_user', JSON.stringify(perfilUsuario));
     
-    erroEl.textContent = msg;
+    // Inicia a aplicação
+    await iniciarApp();
+  } else {
+    console.log("[Auth] Credenciais inválidas.");
+    erroEl.textContent = "E-mail ou senha incorretos.";
     erroEl.style.display = 'block';
-  } finally {
     mostrarLoader(false);
   }
 }
 
 async function fazerLogout() {
-  // Limpa a sessão manualmente e recarrega
-  const storageKey = `sb-${SUPABASE_URL.split('//')[1].split('.')[0]}-auth-token`;
-  localStorage.removeItem(storageKey);
-  await supabase.auth.signOut().catch(() => {});
+  localStorage.removeItem('frota_auth_user');
   location.reload();
 }
 
-async function carregarPerfil(userId) {
-  console.log("[Auth] Buscando perfil para o ID:", userId);
-  const { data, error } = await supabase
-    .from('perfis')
-    .select('id,email,role')
-    .eq('id', userId)
-    .single();
-    
-  if (error) {
-    console.error('[Auth] Erro ao carregar perfil:', error);
-    // fallback: assume comum para não vazar privilégios
-    perfilUsuario = { id: userId, email: '', role: 'comum' };
-  } else {
-    console.log("[Auth] Perfil carregado com sucesso:", data);
-    perfilUsuario = data;
+function carregarPerfilLocal() {
+  const saved = localStorage.getItem('frota_auth_user');
+  if (saved) {
+    perfilUsuario = JSON.parse(saved);
+    aplicarPermissoesUI();
+    return true;
   }
-  aplicarPermissoesUI();
+  return false;
 }
 
 function aplicarPermissoesUI() {
@@ -578,7 +552,7 @@ function aplicarPermissoesUI() {
 
   const badge = document.getElementById('userBadge');
   badge.style.display = 'block';
-  badge.textContent = (admin ? '🛡️ Admin' : '👤 Comum') + ' — ' + (perfilUsuario.email || '');
+  badge.textContent = (admin ? '🛡️ Admin' : '👤 Comum') + ' — ' + (perfilUsuario.nome || perfilUsuario.email);
 
   // Botão "Restaurar Padrão" (dashboard)
   const btnReset = document.getElementById('btnResetarPadrao');
@@ -1392,13 +1366,7 @@ async function iniciarApp() {
   document.getElementById('loginOverlay').style.display = 'none';
   document.getElementById('btnSair').style.display = 'block';
 
-  const { data: sess } = await supabase.auth.getUser();
-  if (!sess || !sess.user) {
-    document.getElementById('loginOverlay').style.display = 'flex';
-    return;
-  }
-  await carregarPerfil(sess.user.id);
-
+  // Pega os dados do banco (o Supabase ainda é usado para os dados, mas não para o login)
   await carregarDados();
   popularSelectRotas();
   ajustarAgentePorClasse();
@@ -1421,14 +1389,12 @@ function inicializar() {
   if (relMes) relMes.addEventListener('change', sincronizarSubtituloRelatorio);
   if (relClasse) relClasse.addEventListener('change', sincronizarSubtituloRelatorio);
 
-  // Verifica se já existe sessão ativa
-  supabase.auth.getSession().then(function(res) {
-    if (res.data && res.data.session) {
-      iniciarApp();
-    } else {
-      document.getElementById('loginOverlay').style.display = 'flex';
-    }
-  });
+  // Verifica se o usuário já está logado localmente (flag no navegador)
+  if (carregarPerfilLocal()) {
+    iniciarApp();
+  } else {
+    document.getElementById('loginOverlay').style.display = 'flex';
+  }
 }
 
 if (document.readyState === 'loading') {
