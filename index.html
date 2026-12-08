@@ -157,6 +157,8 @@
       <option value="2026-10">Outubro/2026</option>
       <option value="2026-11">Novembro/2026</option>
       <option value="2026-12">Dezembro/2026</option>
+      <option value="2027-01">Janeiro/2027</option>
+      <option value="2027-02">Fevereiro/2027</option>
     </select>
     <label for="classe">Classe:</label>
     <select id="classe">
@@ -346,6 +348,8 @@
         <option value="2026-10">Outubro/2026</option>
         <option value="2026-11">Novembro/2026</option>
         <option value="2026-12">Dezembro/2026</option>
+        <option value="2027-01">Janeiro/2027</option>
+        <option value="2027-02">Fevereiro/2027</option>
       </select>
       <label for="relClasse">Classe:</label>
       <select id="relClasse">
@@ -433,9 +437,10 @@ var ROTAS = [
   "802 - Salvador X S.F. do Conde",
   "138 - Praia do Forte X Term. Aeroporto",
   "857I - Arembepe X Term. Aeroporto",
-  "857A - Cto.dos Passaros X Term. Aeroporto",
+  "857A - Canto dos Passaros X Term. Aeroporto",
   "048 - S.Sebastião X Term. Águas Claras",
   "807 - Monte Gordo X Term. Aeroporto"
+  "000 - Conde X Calçada*"
 ];
 
 var dadosIniciais = [
@@ -1152,7 +1157,7 @@ function sincronizarSubtituloRelatorio() {
   var classe = document.getElementById('relClasse').value;
   var partes = [];
   if (mes !== 'all') {
-    var mapMeses = { "2026-08": "Agosto/2026", "2026-09": "Setembro/2026", "2026-10": "Outubro/2026", "2026-11": "Novembro/2026", "2026-12": "Dezembro/2026" };
+    var mapMeses = { "2026-08": "Agosto/2026", "2026-09": "Setembro/2026", "2026-10": "Outubro/2026", "2026-11": "Novembro/2026", "2026-12": "Dezembro/2026", "2027-01": "Janeiro/2027", "2027-02": "Fevereiro/2027"};
     partes.push("Período: " + (mapMeses[mes] || mes));
   }
   if (classe !== 'all') partes.push("Classe: " + classe);
