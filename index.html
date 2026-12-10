@@ -4,7 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard Operacional — Frota Atlântico</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.110.1"></script>
+<!-- CORREÇÃO: Versão do CDN fixada para uma versão estável (2.47.0) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.0"></script>
 <style>
   :root{
     --bg:#0f172a; --card:#1e293b; --card2:#243449; --txt:#e2e8f0;
@@ -31,6 +32,7 @@
   .btn:hover{opacity:.85}
   .btn:disabled{opacity:.5;cursor:not-allowed}
   .btn-danger{background:var(--red);color:#fff;margin-left:auto}
+  .btn-warn{background:var(--yellow);color:#0f172a}
   .btn-secondary{background:var(--card2);color:var(--txt);border:1px solid var(--border)}
   .btn-success{background:var(--green);color:#0f172a}
   .btn-small{padding:5px 10px;font-size:.78rem;border-radius:6px}
@@ -123,6 +125,9 @@
 
   #loader{display:none;position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:9998;align-items:center;justify-content:center;color:#38bdf8;font-size:1.2rem;font-weight:600;}
 
+  /* Backup indicator */
+  #backupInfo{display:none;font-size:.75rem;color:var(--muted);background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:6px 10px;}
+
   /* Campos de "outra ocorrência" e "outra rota" */
   #grupoOcorrenciaOutra{display:none;}
   #grupoOcorrenciaOutra.ativo{display:flex;}
@@ -177,7 +182,10 @@
     <input id="busca" type="text" placeholder="Carro, rota, motorista, agente ou ocorrência...">
     <button class="btn" id="limpar">Limpar filtros</button>
     <button class="btn btn-secondary" onclick="recarregarDoBanco()" title="Sincronizar com o banco">&#128260; Atualizar</button>
-    <button class="btn btn-danger" id="btnResetarPadrao" onclick="resetarDadosPadrao()" title="Restaurar dados iniciais">Restaurar Padrão</button>
+    <button class="btn btn-warn" id="btnSemear" onclick="semearDadosIniciais()" title="Só insere se o banco estiver vazio">&#127793; Semear (só se vazio)</button>
+    <button class="btn btn-secondary" id="btnRestaurarBackup" onclick="restaurarBackupLocal()" title="Restaurar de um backup salvo neste navegador">&#9851; Restaurar backup local</button>
+    <button class="btn btn-danger" id="btnResetarPadrao" onclick="resetarDadosPadrao()" title="APAGA TUDO e reinsere dados de exemplo (requer confirmação digitada)">&#9888; Resetar (APAGA tudo)</button>
+    <span id="backupInfo"></span>
   </div>
 
   <div class="kpis" id="kpis"></div>
@@ -441,32 +449,27 @@
 var SUPABASE_URL = "https://rurqsxauamffomgzvsof.supabase.co";
 var SUPABASE_ANON_KEY = "sb_publishable_boVNYKdO0F6po6XcyaaIcQ_nGDmgoFG";
 
-var supabase = null;
+var supabaseClient = null; // Renomeado para evitar conflito com a global 'supabase'
 var supabaseInitError = null;
 
 (function criarClienteSupabase() {
   try {
-    var lib = window.supabase || (typeof supabase !== "undefined" && supabase) || null;
-
-    if (lib && typeof lib.createClient === "function") {
-      supabase = lib.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-      console.log("[Supabase] Cliente criado via window.supabase.createClient");
+    // CORREÇÃO: A biblioteca v2 via CDN expõe a global 'supabase' com o método 'createClient'.
+    // A referência 'window.supabase' não é necessária.
+    if (typeof supabase !== 'undefined' && supabase && typeof supabase.createClient === 'function') {
+      supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      console.log("[Supabase] Cliente criado com sucesso.");
       return;
     }
 
-    if (lib && typeof lib.from === "function") {
-      supabase = lib;
-      console.log("[Supabase] window.supabase já é um cliente instanciado");
+    // Fallback para o caso de a global ser 'Supabase' (menos comum, mas possível)
+    if (typeof Supabase !== 'undefined' && Supabase && typeof Supabase.createClient === 'function') {
+      supabaseClient = Supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      console.log("[Supabase] Cliente criado com sucesso (usando global Supabase).");
       return;
     }
 
-    if (typeof window.createClient === "function") {
-      supabase = window.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-      console.log("[Supabase] Cliente criado via window.createClient");
-      return;
-    }
-
-    throw new Error("Biblioteca Supabase não encontrada (window.supabase não está disponível).");
+    throw new Error("Biblioteca Supabase não encontrada. O script do CDN pode ter falhado ao carregar.");
   } catch (e) {
     supabaseInitError = e;
     console.error("[Supabase] Falha ao inicializar cliente:", e);
@@ -519,30 +522,18 @@ var dadosIniciais = [
    ============================================================ */
 function dbParaApp(r) {
   return {
-    id: r.id,
-    data: r.data,
-    carro: r.carro,
-    rota: r.rota,
-    classe: r.classe,
-    horaSaida: r.hora_saida || "",
-    horaOcorrencia: r.hora_ocorrencia || "",
-    motorista: r.motorista || "—",
-    agente: r.agente,
-    ocorrencia: r.ocorrencia,
-    observacoes: r.observacoes || ""
+    id: r.id, data: r.data, carro: r.carro, rota: r.rota, classe: r.classe,
+    horaSaida: r.hora_saida || "", horaOcorrencia: r.hora_ocorrencia || "",
+    motorista: r.motorista || "—", agente: r.agente,
+    ocorrencia: r.ocorrencia, observacoes: r.observacoes || ""
   };
 }
 function appParaDb(d) {
   return {
-    data: d.data,
-    carro: d.carro,
-    rota: d.rota,
-    classe: d.classe,
-    hora_saida: d.horaSaida || null,
-    hora_ocorrencia: d.horaOcorrencia,
+    data: d.data, carro: d.carro, rota: d.rota, classe: d.classe,
+    hora_saida: d.horaSaida || null, hora_ocorrencia: d.horaOcorrencia,
     motorista: d.motorista === "—" ? null : d.motorista,
-    agente: d.agente,
-    ocorrencia: d.ocorrencia,
+    agente: d.agente, ocorrencia: d.ocorrencia,
     observacoes: d.observacoes || null
   };
 }
@@ -550,65 +541,151 @@ function appParaDb(d) {
 var dados = [];
 var perfilUsuario = null;
 
-function isAdmin() {
-  return perfilUsuario && perfilUsuario.role === 'admin';
-}
-
+function isAdmin() { return perfilUsuario && perfilUsuario.role === 'admin'; }
 function mostrarLoader(show) {
   var el = document.getElementById('loader');
   if (el) el.style.display = show ? 'flex' : 'none';
 }
 
 /* ============================================================
-   4) AUTH — LOGIN LOCAL / LOGOUT
+   3.1) BACKUP AUTOMÁTICO NO LOCALSTORAGE
+   ============================================================ */
+var BACKUP_PREFIX = 'frota_backup_';
+var BACKUP_MAX = 5;
+
+function backupLocal(motivo) {
+  try {
+    if (!dados || !dados.length) {
+      console.warn("[Backup] Nada para salvar (dados vazios).");
+      return;
+    }
+    var payload = {
+      timestamp: new Date().toISOString(),
+      motivo: motivo || "manual",
+      registros: dados
+    };
+    var key = BACKUP_PREFIX + Date.now();
+    localStorage.setItem(key, JSON.stringify(payload));
+
+    var keys = Object.keys(localStorage).filter(function(k) { return k.indexOf(BACKUP_PREFIX) === 0; }).sort();
+    while (keys.length > BACKUP_MAX) {
+      localStorage.removeItem(keys.shift());
+    }
+    atualizarInfoBackup();
+    console.log("[Backup] Snapshot salvo em " + key + " (" + dados.length + " registros)");
+  } catch (e) {
+    console.warn("[Backup] Falhou:", e);
+  }
+}
+
+function listarBackupsLocais() {
+  try {
+    return Object.keys(localStorage)
+      .filter(function(k) { return k.indexOf(BACKUP_PREFIX) === 0; })
+      .sort()
+      .reverse()
+      .map(function(k) {
+        try {
+          var obj = JSON.parse(localStorage.getItem(k));
+          return { key: k, timestamp: obj.timestamp, motivo: obj.motivo, total: (obj.registros || []).length };
+        } catch (e) { return null; }
+      })
+      .filter(Boolean);
+  } catch (e) { return []; }
+}
+
+function atualizarInfoBackup() {
+  var el = document.getElementById('backupInfo');
+  if (!el) return;
+  var lista = listarBackupsLocais();
+  if (!lista.length) {
+    el.style.display = 'none';
+    return;
+  }
+  var ultimo = lista[0];
+  el.style.display = 'inline-block';
+  el.textContent = '💾 ' + lista.length + ' backup(s) local(is) — último: ' + ultimo.total + ' reg. (' + new Date(ultimo.timestamp).toLocaleString('pt-BR') + ')';
+}
+
+async function restaurarBackupLocal() {
+  if (!isAdmin()) { alert("Apenas administradores podem restaurar backups."); return; }
+  if (!supabaseClient) { alert("Sem conexão com o banco de dados."); return; }
+
+  var lista = listarBackupsLocais();
+  if (!lista.length) {
+    alert("Nenhum backup local encontrado neste navegador.\n\nBackups são criados automaticamente antes de operações destrutivas e ao abrir o dashboard com dados.");
+    return;
+  }
+
+  var opcoes = lista.map(function(b, i) {
+    return (i + 1) + ") " + new Date(b.timestamp).toLocaleString('pt-BR') + " — " + b.total + " registros (motivo: " + b.motivo + ")";
+  }).join("\n");
+  var escolha = prompt("Backups disponíveis:\n\n" + opcoes + "\n\nDigite o NÚMERO do backup que deseja REINSERIR no Supabase.\n⚠️ Isso APAGA todos os registros atuais antes de re-inserir.\n\nDigite 'CANCELAR' para sair.");
+  if (!escolha || escolha.toUpperCase() === 'CANCELAR') return;
+
+  var idx = parseInt(escolha, 10) - 1;
+  if (isNaN(idx) || idx < 0 || idx >= lista.length) { alert("Número inválido."); return; }
+
+  var payload = JSON.parse(localStorage.getItem(lista[idx].key));
+  var registros = payload.registros || [];
+  if (!registros.length) { alert("Este backup está vazio."); return; }
+
+  var confirma = prompt("⚠️ ATENÇÃO\n\nVocê vai APAGAR todos os registros atuais do Supabase e reinserir " + registros.length + " registros do backup de " + new Date(payload.timestamp).toLocaleString('pt-BR') + ".\n\nDigite exatamente: CONFIRMAR");
+  if (confirma !== 'CONFIRMAR') { alert('Operação cancelada.'); return; }
+
+  mostrarLoader(true);
+  try {
+    backupLocal("antes-de-restaurar-backup");
+
+    var delResp = await supabaseClient.from('registros').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+    if (delResp.error) throw delResp.error;
+
+    var paraInserir = registros.map(function(d) {
+      var item = appParaDb(d);
+      delete item.id;
+      return item;
+    });
+    var insResp = await supabaseClient.from('registros').insert(paraInserir);
+    if (insResp.error) throw insResp.error;
+
+    await carregarDados();
+    render();
+    alert("Backup restaurado com sucesso! " + registros.length + " registros reinseridos.");
+  } catch (e) {
+    console.error(e);
+    alert("Erro ao restaurar: " + (e.message || e));
+  } finally {
+    mostrarLoader(false);
+  }
+}
+
+/* ============================================================
+   4) AUTH
    ============================================================ */
 async function fazerLogin(event) {
   if (event && event.preventDefault) event.preventDefault();
-
   var emailEl = document.getElementById('loginEmail');
   var senhaEl = document.getElementById('loginSenha');
   var erroEl = document.getElementById('loginErro');
-
-  if (!emailEl || !senhaEl || !erroEl) {
-    console.error("[Auth] Elementos de login não encontrados no DOM.");
-    return;
-  }
+  if (!emailEl || !senhaEl || !erroEl) return;
 
   var email = emailEl.value.trim();
   var senha = senhaEl.value;
   erroEl.style.display = 'none';
   mostrarLoader(true);
 
-  console.log("[Auth] Tentando login para:", email);
-
   try {
     var usuario = USUARIOS_LOCAIS[email];
-
     if (usuario && usuario.senha === senha) {
-      console.log("[Auth] Login aprovado localmente. Role:", usuario.role);
-
-      perfilUsuario = {
-        id: "local-" + email,
-        email: email,
-        role: usuario.role,
-        nome: usuario.nome
-      };
-
-      try {
-        localStorage.setItem('frota_auth_user', JSON.stringify(perfilUsuario));
-      } catch (e) {
-        console.warn("[Auth] Não foi possível gravar no localStorage:", e);
-      }
-
+      perfilUsuario = { id: "local-" + email, email: email, role: usuario.role, nome: usuario.nome };
+      try { localStorage.setItem('frota_auth_user', JSON.stringify(perfilUsuario)); } catch (e) {}
       await iniciarApp();
     } else {
-      console.log("[Auth] Credenciais inválidas.");
       erroEl.textContent = "E-mail ou senha incorretos.";
       erroEl.style.display = 'block';
       mostrarLoader(false);
     }
   } catch (e) {
-    console.error("[Auth] Erro inesperado no login:", e);
     erroEl.textContent = "Erro ao efetuar login: " + (e.message || e);
     erroEl.style.display = 'block';
     mostrarLoader(false);
@@ -623,29 +700,24 @@ async function fazerLogout() {
 function carregarPerfilLocal() {
   try {
     var saved = localStorage.getItem('frota_auth_user');
-    if (saved) {
-      perfilUsuario = JSON.parse(saved);
-      return true;
-    }
-  } catch (e) {
-    console.warn("[Auth] Falha ao ler localStorage:", e);
-  }
+    if (saved) { perfilUsuario = JSON.parse(saved); return true; }
+  } catch (e) {}
   return false;
 }
 
 function aplicarPermissoesUI() {
   var admin = isAdmin();
-  console.log("[Auth] Aplicando permissões. É admin?", admin);
-
   var badge = document.getElementById('userBadge');
   if (badge) {
     badge.style.display = 'block';
     badge.textContent = (admin ? '🛡️ Admin' : '👤 Comum') + ' — ' + ((perfilUsuario && (perfilUsuario.nome || perfilUsuario.email)) || '');
   }
-
   var btnReset = document.getElementById('btnResetarPadrao');
   if (btnReset) btnReset.style.display = admin ? '' : 'none';
-
+  var btnSemear = document.getElementById('btnSemear');
+  if (btnSemear) btnSemear.style.display = admin ? '' : 'none';
+  var btnRestore = document.getElementById('btnRestaurarBackup');
+  if (btnRestore) btnRestore.style.display = admin ? '' : 'none';
   var tabCadastro = document.getElementById('tabBtnCadastro');
   if (tabCadastro) tabCadastro.style.display = admin ? '' : 'none';
 }
@@ -654,27 +726,19 @@ function aplicarPermissoesUI() {
    5) DADOS
    ============================================================ */
 async function carregarDados() {
-  if (!supabase) {
-    console.warn("[Dados] Supabase indisponível:", supabaseInitError ? supabaseInitError.message : "sem cliente");
-    dados = [];
-    return;
-  }
+  if (!supabaseClient) { dados = []; return; }
   mostrarLoader(true);
   try {
-    var resp = await supabase
-      .from('registros')
-      .select('*')
-      .order('data', { ascending: false })
-      .order('criado_em', { ascending: false });
-
+    var resp = await supabaseClient.from('registros').select('*').order('data', { ascending: false }).order('criado_em', { ascending: false });
     if (resp && resp.error) {
-      console.error("[Dados] Erro retornado pelo Supabase:", resp.error);
+      console.error("[Dados]", resp.error);
       dados = [];
     } else {
       dados = ((resp && resp.data) || []).map(dbParaApp);
+      if (dados.length > 0) backupLocal("auto-carregamento");
     }
   } catch (e) {
-    console.error("[Dados] Exceção ao carregar:", e);
+    console.error("[Dados] Exceção:", e);
     dados = [];
   } finally {
     mostrarLoader(false);
@@ -690,17 +754,12 @@ async function recarregarDoBanco() {
    6) NAVEGAÇÃO DE ABAS
    ============================================================ */
 function mudarAba(abaId) {
-  if (abaId === 'cadastro' && !isAdmin()) {
-    alert("Acesso restrito a administradores.");
-    return;
-  }
-
+  if (abaId === 'cadastro' && !isAdmin()) { alert("Acesso restrito a administradores."); return; }
   var botoes = document.querySelectorAll('.tab-btn');
   var conteudos = document.querySelectorAll('.tab-content');
   var i;
   for (i = 0; i < botoes.length; i++) botoes[i].classList.remove('active');
   for (i = 0; i < conteudos.length; i++) conteudos[i].classList.remove('active');
-
   var map = { 'dashboard': 0, 'cadastro': 1, 'gerador-graficos': 2, 'relatorio-pdf': 3 };
   if (botoes[map[abaId]]) botoes[map[abaId]].classList.add('active');
   var tab = document.getElementById('tab-' + abaId);
@@ -794,7 +853,7 @@ async function salvarNovoRegistro(event) {
   if (event && event.preventDefault) event.preventDefault();
   if (!isAdmin()) { alert("Apenas administradores podem cadastrar/editar registros."); return; }
 
-  if (!supabase) {
+  if (!supabaseClient) {
     alert("Não foi possível conectar ao banco de dados. Verifique a conexão e recarregue a página.");
     return;
   }
@@ -806,7 +865,6 @@ async function salvarNovoRegistro(event) {
   if (classeSelecionada === 'Micro' || classeSelecionada === 'Urbano') agenteFinal = 'Não há';
   if (!agenteFinal) { alert('Informe o Agente Responsável.'); return; }
 
-  // Resolve a rota (select + campo "outra")
   var selectRota = document.getElementById('novoRota');
   var rotaFinal = selectRota.value;
   if (rotaFinal === '__OUTRA_ROTA__') {
@@ -816,7 +874,6 @@ async function salvarNovoRegistro(event) {
   }
   if (!rotaFinal) { alert('Selecione uma rota válida.'); return; }
 
-  // Resolve a ocorrência (select + campo "outra")
   var selectOcorrencia = document.getElementById('novoOcorrencia');
   var ocorrenciaFinal = selectOcorrencia.value;
   if (ocorrenciaFinal === '__OUTRA__') {
@@ -846,12 +903,12 @@ async function salvarNovoRegistro(event) {
 
   try {
     if (editandoId) {
-      var respUpd = await supabase.from('registros').update(appParaDb(item)).eq('id', editandoId);
+      var respUpd = await supabaseClient.from('registros').update(appParaDb(item)).eq('id', editandoId);
       if (respUpd.error) throw respUpd.error;
       document.getElementById('msgEdicao').style.display = 'block';
       setTimeout(function() { document.getElementById('msgEdicao').style.display = 'none'; }, 2500);
     } else {
-      var respIns = await supabase.from('registros').insert([appParaDb(item)]);
+      var respIns = await supabaseClient.from('registros').insert([appParaDb(item)]);
       if (respIns.error) throw respIns.error;
       document.getElementById('msgSucesso').style.display = 'block';
       setTimeout(function() { document.getElementById('msgSucesso').style.display = 'none'; }, 3500);
@@ -906,8 +963,6 @@ function editarRegistro(id) {
   document.getElementById('novoData').value = reg.data;
   document.getElementById('novoCarro').value = reg.carro;
 
-  // Preenche o select de rota. Se o valor antigo NÃO estiver na lista,
-  // marca "Outra rota (digitar)" e coloca o texto no campo personalizado.
   var selectRota = document.getElementById('novoRota');
   var campoRotaOutra = document.getElementById('novoRotaOutra');
   var existeRota = false;
@@ -932,8 +987,6 @@ function editarRegistro(id) {
   document.getElementById('novoMotorista').value = reg.motorista === "—" ? "" : reg.motorista;
   document.getElementById('novoAgente').value = reg.agente;
 
-  // Preenche o select de ocorrência. Se o valor antigo NÃO estiver na lista,
-  // marca "Outra ocorrência (digitar)" e coloca o texto no campo personalizado.
   var selectOcorrencia = document.getElementById('novoOcorrencia');
   var campoOcoOutra = document.getElementById('novoOcorrenciaOutra');
   var existeOcorrencia = false;
@@ -967,11 +1020,12 @@ function cancelarEdicao() { limparFormulario(); mudarAba('dashboard'); }
 
 async function excluirRegistro(id) {
   if (!isAdmin()) { alert("Apenas administradores podem excluir registros."); return; }
-  if (!supabase) { alert("Sem conexão com o banco de dados."); return; }
+  if (!supabaseClient) { alert("Sem conexão com o banco de dados."); return; }
   if (!confirm("Tem certeza que deseja excluir este registro? Esta ação não pode ser desfeita.")) return;
   mostrarLoader(true);
   try {
-    var resp = await supabase.from('registros').delete().eq('id', id);
+    backupLocal("antes-de-excluir-registro");
+    var resp = await supabaseClient.from('registros').delete().eq('id', id);
     if (resp.error) throw resp.error;
     await carregarDados();
     render();
@@ -985,15 +1039,20 @@ async function excluirRegistro(id) {
 
 async function resetarDadosPadrao() {
   if (!isAdmin()) { alert("Apenas administradores podem restaurar os dados padrão."); return; }
-  if (!supabase) { alert("Sem conexão com o banco de dados."); return; }
-  if (!confirm("Isso apagará TODOS os registros do banco e reinserirá os dados iniciais. Confirma?")) return;
+  if (!supabaseClient) { alert("Sem conexão com o banco de dados."); return; }
+
+  var confirma = prompt("⚠️ ATENÇÃO\n\nIsso APAGARÁ TODOS os registros do banco e reinserirá os dados iniciais de exemplo.\n\nDigite exatamente: APAGAR TUDO");
+  if (confirma !== 'APAGAR TUDO') { alert('Operação cancelada.'); return; }
+
   mostrarLoader(true);
   try {
-    var delResp = await supabase.from('registros').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+    backupLocal("antes-de-resetar-dados");
+
+    var delResp = await supabaseClient.from('registros').delete().neq('id', '00000000-0000-0000-0000-000000000000');
     if (delResp.error) throw delResp.error;
 
     if (dadosIniciais.length) {
-      var insResp = await supabase.from('registros').insert(dadosIniciais.map(appParaDb));
+      var insResp = await supabaseClient.from('registros').insert(dadosIniciais.map(appParaDb));
       if (insResp.error) throw insResp.error;
     }
     await carregarDados();
@@ -1001,7 +1060,35 @@ async function resetarDadosPadrao() {
     alert("Dados restaurados com sucesso!");
   } catch (err) {
     console.error(err);
-    alert("Erro: " + (err.message || err));
+    alert("Erro: " + (err.message || err) + "\n\nSe o erro persistir, use 'Restaurar backup local'.");
+  } finally {
+    mostrarLoader(false);
+  }
+}
+
+async function semearDadosIniciais() {
+  if (!isAdmin()) { alert("Apenas administradores podem semear dados."); return; }
+  if (!supabaseClient) { alert("Sem conexão com o banco de dados."); return; }
+
+  mostrarLoader(true);
+  try {
+    var resp = await supabaseClient.from('registros').select('*', { count: 'exact', head: true });
+    if (resp.error) throw resp.error;
+
+    if (resp.count > 0) {
+      alert("A tabela 'registros' já contém " + resp.count + " registro(s). A semeadura só funciona quando a tabela está vazia para evitar duplicatas.");
+      return;
+    }
+
+    var insResp = await supabaseClient.from('registros').insert(dadosIniciais.map(appParaDb));
+    if (insResp.error) throw insResp.error;
+
+    await carregarDados();
+    render();
+    alert("Dados iniciais semeados com sucesso!");
+  } catch (err) {
+    console.error(err);
+    alert("Erro ao semear dados: " + (err.message || err));
   } finally {
     mostrarLoader(false);
   }
@@ -1599,7 +1686,6 @@ async function iniciarApp() {
   try {
     document.getElementById('loginOverlay').style.display = 'none';
     document.getElementById('btnSair').style.display = 'block';
-
     aplicarPermissoesUI();
 
     await carregarDados();
@@ -1609,6 +1695,7 @@ async function iniciarApp() {
     ajustarRotaOutra();
     render();
     sincronizarSubtituloRelatorio();
+    atualizarInfoBackup();
   } catch (e) {
     console.error("[Init] Erro ao iniciar app:", e);
     mostrarLoader(false);
@@ -1658,7 +1745,7 @@ function inicializar() {
       console.warn("[Init] Supabase não inicializado:", supabaseInitError.message);
       var erroEl = document.getElementById('loginErro');
       if (erroEl && !localStorage.getItem('frota_auth_user')) {
-        erroEl.textContent = "Aviso: banco de dados indisponível (" + supabaseInitError.message + "). O login local ainda funciona, mas os dados não serão carregados.";
+        erroEl.textContent = "Aviso: banco de dados indisponível. O login local ainda funciona, mas os dados não serão carregados. Detalhe: " + supabaseInitError.message;
         erroEl.style.display = 'block';
       }
     }
