@@ -123,6 +123,12 @@
 
   #loader{display:none;position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:9998;align-items:center;justify-content:center;color:#38bdf8;font-size:1.2rem;font-weight:600;}
 
+  /* Campos de "outra ocorrência" e "outra rota" */
+  #grupoOcorrenciaOutra{display:none;}
+  #grupoOcorrenciaOutra.ativo{display:flex;}
+  #grupoRotaOutra{display:none;}
+  #grupoRotaOutra.ativo{display:flex;}
+
   @media(max-width:600px){
     body{padding:12px}
     .form-grid{grid-template-columns:1fr}
@@ -223,7 +229,9 @@
         </div>
         <div class="form-group">
           <label for="novoRota">Rota *</label>
-          <select id="novoRota" required><option value="">— Selecione a rota —</option></select>
+          <select id="novoRota" required onchange="ajustarRotaOutra()">
+            <option value="">— Selecione a rota —</option>
+          </select>
         </div>
         <div class="form-group">
           <label for="novoClasse">Classe do Veículo *</label>
@@ -232,6 +240,11 @@
             <option value="Urbano">Urbano</option>
             <option value="Micro">Micro</option>
           </select>
+        </div>
+        <div class="form-group full" id="grupoRotaOutra">
+          <label for="novoRotaOutra">Descrição da Outra Rota *</label>
+          <input type="text" id="novoRotaOutra" placeholder="Digite a rota personalizada (ex: 999 - Linha Especial X Centro)">
+          <span class="opcional" style="font-size:.75rem;">Essa rota será salva e aparecerá normalmente nos gráficos e relatórios.</span>
         </div>
         <div class="form-group">
           <label for="novoHoraSaida">Horário de Saída <span class="opcional">(opcional)</span></label>
@@ -247,7 +260,7 @@
         </div>
         <div class="form-group">
           <label for="novoOcorrencia">Tipo de Ocorrência Principal *</label>
-          <select id="novoOcorrencia" required>
+          <select id="novoOcorrencia" required onchange="ajustarOcorrenciaOutra()">
             <option value="">— Selecione a ocorrência —</option>
             <option value="Passagem não solicitada">Passagem não solicitada</option>
             <option value="Atraso na saída do terminal">Atraso na saída do terminal</option>
@@ -259,7 +272,13 @@
             <option value="Reajuste de passagem">Reajuste de passagem</option>
             <option value="Passagem solicitada">Passagem solicitada</option>
             <option value="Sem maiores ocorrências">Sem maiores ocorrências</option>
+            <option value="__OUTRA__">➕ Outra ocorrência (digitar)</option>
           </select>
+        </div>
+        <div class="form-group full" id="grupoOcorrenciaOutra">
+          <label for="novoOcorrenciaOutra">Descrição da Outra Ocorrência *</label>
+          <input type="text" id="novoOcorrenciaOutra" placeholder="Digite a ocorrência personalizada...">
+          <span class="opcional" style="font-size:.75rem;">Essa ocorrência será salva e aparecerá normalmente nos gráficos e relatórios.</span>
         </div>
         <div class="form-group">
           <label for="novoHoraOcorrencia">Horário da Ocorrência *</label>
@@ -429,21 +448,18 @@ var supabaseInitError = null;
   try {
     var lib = window.supabase || (typeof supabase !== "undefined" && supabase) || null;
 
-    // Caso 1: window.supabase é a própria lib com createClient (v2)
     if (lib && typeof lib.createClient === "function") {
       supabase = lib.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
       console.log("[Supabase] Cliente criado via window.supabase.createClient");
       return;
     }
 
-    // Caso 2: window.supabase é o próprio cliente já instanciado (algumas builds)
     if (lib && typeof lib.from === "function") {
       supabase = lib;
       console.log("[Supabase] window.supabase já é um cliente instanciado");
       return;
     }
 
-    // Caso 3: a lib expõe createClient globalmente
     if (typeof window.createClient === "function") {
       supabase = window.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
       console.log("[Supabase] Cliente criado via window.createClient");
@@ -532,7 +548,7 @@ function appParaDb(d) {
 }
 
 var dados = [];
-var perfilUsuario = null; // { id, email, role }
+var perfilUsuario = null;
 
 function isAdmin() {
   return perfilUsuario && perfilUsuario.role === 'admin';
@@ -700,6 +716,8 @@ function mudarAba(abaId) {
       document.getElementById('btnCancelarEdicao').style.display = "none";
       document.getElementById('msgEdicao').style.display = "none";
       ajustarAgentePorClasse();
+      ajustarOcorrenciaOutra();
+      ajustarRotaOutra();
     }
   } else if (abaId === 'gerador-graficos') gerarGraficoCustomizado();
   else if (abaId === 'relatorio-pdf') {
@@ -732,6 +750,44 @@ function ajustarAgentePorClasse() {
 }
 
 /* ============================================================
+   7.1) OCORRÊNCIA PERSONALIZADA (OUTRA)
+   ============================================================ */
+function ajustarOcorrenciaOutra() {
+  var select = document.getElementById('novoOcorrencia');
+  var grupo = document.getElementById('grupoOcorrenciaOutra');
+  var campo = document.getElementById('novoOcorrenciaOutra');
+  if (!select || !grupo || !campo) return;
+
+  if (select.value === '__OUTRA__') {
+    grupo.classList.add('ativo');
+    campo.required = true;
+  } else {
+    grupo.classList.remove('ativo');
+    campo.required = false;
+    campo.value = '';
+  }
+}
+
+/* ============================================================
+   7.2) ROTA PERSONALIZADA (OUTRA)
+   ============================================================ */
+function ajustarRotaOutra() {
+  var select = document.getElementById('novoRota');
+  var grupo = document.getElementById('grupoRotaOutra');
+  var campo = document.getElementById('novoRotaOutra');
+  if (!select || !grupo || !campo) return;
+
+  if (select.value === '__OUTRA_ROTA__') {
+    grupo.classList.add('ativo');
+    campo.required = true;
+  } else {
+    grupo.classList.remove('ativo');
+    campo.required = false;
+    campo.value = '';
+  }
+}
+
+/* ============================================================
    8) SALVAR / EDITAR / EXCLUIR (somente admin)
    ============================================================ */
 async function salvarNovoRegistro(event) {
@@ -750,22 +806,36 @@ async function salvarNovoRegistro(event) {
   if (classeSelecionada === 'Micro' || classeSelecionada === 'Urbano') agenteFinal = 'Não há';
   if (!agenteFinal) { alert('Informe o Agente Responsável.'); return; }
 
-  var rotaSelecionada = document.getElementById('novoRota').value;
-  if (!rotaSelecionada) { alert('Selecione uma rota válida.'); return; }
+  // Resolve a rota (select + campo "outra")
+  var selectRota = document.getElementById('novoRota');
+  var rotaFinal = selectRota.value;
+  if (rotaFinal === '__OUTRA_ROTA__') {
+    var outraRota = document.getElementById('novoRotaOutra').value.trim();
+    if (!outraRota) { alert('Digite a descrição da outra rota.'); return; }
+    rotaFinal = outraRota;
+  }
+  if (!rotaFinal) { alert('Selecione uma rota válida.'); return; }
 
-  var ocorrenciaSelecionada = document.getElementById('novoOcorrencia').value;
-  if (!ocorrenciaSelecionada) { alert('Selecione o tipo de ocorrência.'); return; }
+  // Resolve a ocorrência (select + campo "outra")
+  var selectOcorrencia = document.getElementById('novoOcorrencia');
+  var ocorrenciaFinal = selectOcorrencia.value;
+  if (ocorrenciaFinal === '__OUTRA__') {
+    var outraOco = document.getElementById('novoOcorrenciaOutra').value.trim();
+    if (!outraOco) { alert('Digite a descrição da outra ocorrência.'); return; }
+    ocorrenciaFinal = outraOco;
+  }
+  if (!ocorrenciaFinal) { alert('Selecione o tipo de ocorrência.'); return; }
 
   var item = {
     data: document.getElementById('novoData').value,
     carro: document.getElementById('novoCarro').value.trim(),
-    rota: rotaSelecionada,
+    rota: rotaFinal,
     classe: classeSelecionada,
     horaSaida: document.getElementById('novoHoraSaida').value || "",
     horaOcorrencia: document.getElementById('novoHoraOcorrencia').value,
     motorista: document.getElementById('novoMotorista').value.trim() || "—",
     agente: agenteFinal,
-    ocorrencia: ocorrenciaSelecionada,
+    ocorrencia: ocorrenciaFinal,
     observacoes: document.getElementById('novoObservacoes').value.trim()
   };
 
@@ -803,15 +873,19 @@ function limparFormulario() {
   document.getElementById('editandoId').value = '';
   document.getElementById('novoCarro').value = '';
   document.getElementById('novoRota').value = '';
+  document.getElementById('novoRotaOutra').value = '';
   document.getElementById('novoHoraSaida').value = '';
   document.getElementById('novoHoraOcorrencia').value = '';
   document.getElementById('novoMotorista').value = '';
   document.getElementById('novoAgente').value = '';
   document.getElementById('novoOcorrencia').value = '';
+  document.getElementById('novoOcorrenciaOutra').value = '';
   document.getElementById('novoObservacoes').value = '';
   document.getElementById('novoData').value = new Date().toISOString().split('T')[0];
   document.getElementById('novoClasse').value = 'Executivo';
   ajustarAgentePorClasse();
+  ajustarOcorrenciaOutra();
+  ajustarRotaOutra();
   document.getElementById('tituloFormulario').textContent = "Cadastrar Novo Registro na Frota";
   document.getElementById('subtituloFormulario').textContent = "Preencha os campos abaixo com os dados operacionais, horários e observações.";
   document.getElementById('btnSalvar').textContent = "Salvar e Enviar para o Dashboard";
@@ -832,18 +906,25 @@ function editarRegistro(id) {
   document.getElementById('novoData').value = reg.data;
   document.getElementById('novoCarro').value = reg.carro;
 
+  // Preenche o select de rota. Se o valor antigo NÃO estiver na lista,
+  // marca "Outra rota (digitar)" e coloca o texto no campo personalizado.
   var selectRota = document.getElementById('novoRota');
+  var campoRotaOutra = document.getElementById('novoRotaOutra');
   var existeRota = false;
   for (var j = 0; j < selectRota.options.length; j++) {
     if (selectRota.options[j].value === reg.rota) { existeRota = true; break; }
   }
-  if (!existeRota && reg.rota) {
-    var opt = document.createElement('option');
-    opt.value = reg.rota;
-    opt.textContent = reg.rota + " (rota antiga)";
-    selectRota.appendChild(opt);
+  if (existeRota) {
+    selectRota.value = reg.rota;
+    campoRotaOutra.value = '';
+  } else if (reg.rota) {
+    selectRota.value = '__OUTRA_ROTA__';
+    campoRotaOutra.value = reg.rota;
+  } else {
+    selectRota.value = '';
+    campoRotaOutra.value = '';
   }
-  selectRota.value = reg.rota;
+  ajustarRotaOutra();
 
   document.getElementById('novoClasse').value = reg.classe;
   document.getElementById('novoHoraSaida').value = reg.horaSaida || '';
@@ -851,18 +932,25 @@ function editarRegistro(id) {
   document.getElementById('novoMotorista').value = reg.motorista === "—" ? "" : reg.motorista;
   document.getElementById('novoAgente').value = reg.agente;
 
+  // Preenche o select de ocorrência. Se o valor antigo NÃO estiver na lista,
+  // marca "Outra ocorrência (digitar)" e coloca o texto no campo personalizado.
   var selectOcorrencia = document.getElementById('novoOcorrencia');
+  var campoOcoOutra = document.getElementById('novoOcorrenciaOutra');
   var existeOcorrencia = false;
   for (var k = 0; k < selectOcorrencia.options.length; k++) {
     if (selectOcorrencia.options[k].value === reg.ocorrencia) { existeOcorrencia = true; break; }
   }
-  if (!existeOcorrencia && reg.ocorrencia) {
-    var optOco = document.createElement('option');
-    optOco.value = reg.ocorrencia;
-    optOco.textContent = reg.ocorrencia + " (registro antigo)";
-    selectOcorrencia.appendChild(optOco);
+  if (existeOcorrencia) {
+    selectOcorrencia.value = reg.ocorrencia;
+    campoOcoOutra.value = '';
+  } else if (reg.ocorrencia) {
+    selectOcorrencia.value = '__OUTRA__';
+    campoOcoOutra.value = reg.ocorrencia;
+  } else {
+    selectOcorrencia.value = '';
+    campoOcoOutra.value = '';
   }
-  selectOcorrencia.value = reg.ocorrencia;
+  ajustarOcorrenciaOutra();
 
   document.getElementById('novoObservacoes').value = reg.observacoes || '';
   ajustarAgentePorClasse();
@@ -1482,15 +1570,29 @@ function formatarData(iso) {
 function popularSelectRotas() {
   var select = document.getElementById('novoRota');
   if (!select) return;
+
   var placeholder = select.querySelector('option[value=""]');
   select.innerHTML = '';
-  if (placeholder) select.appendChild(placeholder);
+  if (placeholder) {
+    select.appendChild(placeholder);
+  } else {
+    var optPh = document.createElement('option');
+    optPh.value = '';
+    optPh.textContent = '— Selecione a rota —';
+    select.appendChild(optPh);
+  }
+
   for (var i = 0; i < ROTAS.length; i++) {
     var opt = document.createElement('option');
     opt.value = ROTAS[i];
     opt.textContent = ROTAS[i];
     select.appendChild(opt);
   }
+
+  var optOutra = document.createElement('option');
+  optOutra.value = '__OUTRA_ROTA__';
+  optOutra.textContent = '➕ Outra rota (digitar)';
+  select.appendChild(optOutra);
 }
 
 async function iniciarApp() {
@@ -1503,16 +1605,18 @@ async function iniciarApp() {
     await carregarDados();
     popularSelectRotas();
     ajustarAgentePorClasse();
+    ajustarOcorrenciaOutra();
+    ajustarRotaOutra();
     render();
     sincronizarSubtituloRelatorio();
   } catch (e) {
     console.error("[Init] Erro ao iniciar app:", e);
-    // Garante que o loader saia mesmo em caso de erro
     mostrarLoader(false);
-    // Mesmo com erro, libera a UI
     try {
       popularSelectRotas();
       ajustarAgentePorClasse();
+      ajustarOcorrenciaOutra();
+      ajustarRotaOutra();
       render();
     } catch (e2) { console.error(e2); }
   }
@@ -1540,24 +1644,25 @@ function inicializar() {
     if (relMes) relMes.addEventListener('change', sincronizarSubtituloRelatorio);
     if (relClasse) relClasse.addEventListener('change', sincronizarSubtituloRelatorio);
 
+    popularSelectRotas();
+    ajustarRotaOutra();
+    ajustarOcorrenciaOutra();
+
     if (carregarPerfilLocal()) {
       iniciarApp();
     } else {
       document.getElementById('loginOverlay').style.display = 'flex';
     }
 
-    // Aviso (não bloqueante) se o Supabase falhou
     if (supabaseInitError) {
       console.warn("[Init] Supabase não inicializado:", supabaseInitError.message);
       var erroEl = document.getElementById('loginErro');
       if (erroEl && !localStorage.getItem('frota_auth_user')) {
-        // Só mostra no login se ainda não estiver logado
         erroEl.textContent = "Aviso: banco de dados indisponível (" + supabaseInitError.message + "). O login local ainda funciona, mas os dados não serão carregados.";
         erroEl.style.display = 'block';
       }
     }
 
-    // Timeout de segurança: nunca deixa o loader preso
     setTimeout(function() {
       var loader = document.getElementById('loader');
       if (loader && loader.style.display === 'flex') {
@@ -1569,7 +1674,6 @@ function inicializar() {
   } catch (e) {
     console.error("[Init] Erro crítico na inicialização:", e);
     mostrarLoader(false);
-    // Ainda assim exibe o login para o usuário não ficar travado
     var ov = document.getElementById('loginOverlay');
     if (ov) ov.style.display = 'flex';
   }
