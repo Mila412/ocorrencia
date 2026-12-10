@@ -1,4 +1,4 @@
-<!DOCTYPE html> 
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="UTF-8">
@@ -247,7 +247,19 @@
         </div>
         <div class="form-group">
           <label for="novoOcorrencia">Tipo de Ocorrência Principal *</label>
-          <input type="text" id="novoOcorrencia" placeholder="Ex: Passagem não solicitada" required>
+          <select id="novoOcorrencia" required>
+            <option value="">— Selecione a ocorrência —</option>
+            <option value="Passagem não solicitada">Passagem não solicitada</option>
+            <option value="Atraso na saída do terminal">Atraso na saída do terminal</option>
+            <option value="Veículo quebrado">Veículo quebrado</option>
+            <option value="Sem máquina ou máquina com defeito">Sem máquina ou máquina com defeito</option>
+            <option value="Horário não consta no aplicativo">Horário não consta no aplicativo</option>
+            <option value="Atraso na viagem">Atraso na viagem</option>
+            <option value="Passou direto no ponto">Passou direto no ponto</option>
+            <option value="Reajuste de passagem">Reajuste de passagem</option>
+            <option value="Passagem solicitada">Passagem solicitada</option>
+            <option value="Sem maiores ocorrências">Sem maiores ocorrências</option>
+          </select>
         </div>
         <div class="form-group">
           <label for="novoHoraOcorrencia">Horário da Ocorrência *</label>
@@ -405,12 +417,45 @@
 "use strict";
 
 /* ============================================================
-   1) CONFIGURAÇÃO SUPABASE
+   1) CONFIGURAÇÃO SUPABASE — CRIAÇÃO ROBUSTA
    ============================================================ */
 var SUPABASE_URL = "https://rurqsxauamffomgzvsof.supabase.co";
 var SUPABASE_ANON_KEY = "sb_publishable_boVNYKdO0F6po6XcyaaIcQ_nGDmgoFG";
 
-var supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+var supabase = null;
+var supabaseInitError = null;
+
+(function criarClienteSupabase() {
+  try {
+    var lib = window.supabase || (typeof supabase !== "undefined" && supabase) || null;
+
+    // Caso 1: window.supabase é a própria lib com createClient (v2)
+    if (lib && typeof lib.createClient === "function") {
+      supabase = lib.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      console.log("[Supabase] Cliente criado via window.supabase.createClient");
+      return;
+    }
+
+    // Caso 2: window.supabase é o próprio cliente já instanciado (algumas builds)
+    if (lib && typeof lib.from === "function") {
+      supabase = lib;
+      console.log("[Supabase] window.supabase já é um cliente instanciado");
+      return;
+    }
+
+    // Caso 3: a lib expõe createClient globalmente
+    if (typeof window.createClient === "function") {
+      supabase = window.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      console.log("[Supabase] Cliente criado via window.createClient");
+      return;
+    }
+
+    throw new Error("Biblioteca Supabase não encontrada (window.supabase não está disponível).");
+  } catch (e) {
+    supabaseInitError = e;
+    console.error("[Supabase] Falha ao inicializar cliente:", e);
+  }
+})();
 
 /* ============================================================
    1.1) AUTENTICAÇÃO LOCAL (HARDCODED)
@@ -444,12 +489,12 @@ var ROTAS = [
 ];
 
 var dadosIniciais = [
-  {data:"2026-08-03", carro:"8824140", rota:"048 - S.Sebastião X Term. Águas Claras", classe:"Urbano", horaSaida:"06:00", horaOcorrencia:"07:15", motorista:"Lazaro", agente:"Não há", ocorrencia:"Sem ocorrências", observacoes:"Viagem realizada dentro da normalidade."},
+  {data:"2026-08-03", carro:"8824140", rota:"048 - S.Sebastião X Term. Águas Claras", classe:"Urbano", horaSaida:"06:00", horaOcorrencia:"07:15", motorista:"Lazaro", agente:"Não há", ocorrencia:"Sem maiores ocorrências", observacoes:"Viagem realizada dentro da normalidade."},
   {data:"2026-08-03", carro:"882318", rota:"415 - Calçada X Porto de Sauipe", classe:"Executivo", horaSaida:"08:30", horaOcorrencia:"09:10", motorista:"Lazaro", agente:"Carlos Silva", ocorrencia:"Passagem não solicitada", observacoes:"Passageiro sinalizou em cima da hora, motorista seguiu viagem regulamentar."},
   {data:"2026-08-07", carro:"882408", rota:"138.MIC - Salvador X Praia do Forte", classe:"Urbano", horaSaida:"", horaOcorrencia:"14:20", motorista:"Elmo", agente:"Não há", ocorrencia:"Sem maiores ocorrências", observacoes:"Horário de saída não registrado pelo agente."},
-  {data:"2026-09-10", carro:"882570", rota:"807 - Monte Gordo X Term. Aeroporto", classe:"Urbano", horaSaida:"10:15", horaOcorrencia:"11:05", motorista:"Elmo", agente:"Não há", ocorrencia:"Passou direto do ponto", observacoes:"Relato de passageiro de que o ônibus não parou no abrigo sinalizado."},
+  {data:"2026-09-10", carro:"882570", rota:"807 - Monte Gordo X Term. Aeroporto", classe:"Urbano", horaSaida:"10:15", horaOcorrencia:"11:05", motorista:"Elmo", agente:"Não há", ocorrencia:"Passou direto no ponto", observacoes:"Relato de passageiro de que o ônibus não parou no abrigo sinalizado."},
   {data:"2026-09-11", carro:"882570", rota:"857I - Arembepe X Term. Aeroporto", classe:"Urbano", horaSaida:"14:00", horaOcorrencia:"15:30", motorista:"Elmo", agente:"Não há", ocorrencia:"Discussão com passageiro", observacoes:"Desentendimento verbal contornado com o auxílio do fiscal de linha."},
-  {data:"2026-10-07", carro:"882703", rota:"415E - Camaçari X Porto de Sauipe", classe:"Micro", horaSaida:"16:00", horaOcorrencia:"16:45", motorista:"Carlos", agente:"Não há", ocorrencia:"Passou direto do ponto", observacoes:"Nenhum detalhe adicional reportado pelo agente em campo."},
+  {data:"2026-10-07", carro:"882703", rota:"415E - Camaçari X Porto de Sauipe", classe:"Micro", horaSaida:"16:00", horaOcorrencia:"16:45", motorista:"Carlos", agente:"Não há", ocorrencia:"Passou direto no ponto", observacoes:"Nenhum detalhe adicional reportado pelo agente em campo."},
   {data:"2026-10-09", carro:"882703", rota:"415E - Camaçari X Porto de Sauipe", classe:"Micro", horaSaida:"17:00", horaOcorrencia:"17:30", motorista:"Carlos", agente:"Não há", ocorrencia:"Passagem não solicitada", observacoes:"Passageiro reclamou do motorista."}
 ];
 
@@ -494,77 +539,98 @@ function isAdmin() {
 }
 
 function mostrarLoader(show) {
-  document.getElementById('loader').style.display = show ? 'flex' : 'none';
+  var el = document.getElementById('loader');
+  if (el) el.style.display = show ? 'flex' : 'none';
 }
 
 /* ============================================================
    4) AUTH — LOGIN LOCAL / LOGOUT
    ============================================================ */
 async function fazerLogin(event) {
-  event.preventDefault();
-  const email = document.getElementById('loginEmail').value.trim();
-  const senha = document.getElementById('loginSenha').value;
-  const erroEl = document.getElementById('loginErro');
+  if (event && event.preventDefault) event.preventDefault();
+
+  var emailEl = document.getElementById('loginEmail');
+  var senhaEl = document.getElementById('loginSenha');
+  var erroEl = document.getElementById('loginErro');
+
+  if (!emailEl || !senhaEl || !erroEl) {
+    console.error("[Auth] Elementos de login não encontrados no DOM.");
+    return;
+  }
+
+  var email = emailEl.value.trim();
+  var senha = senhaEl.value;
   erroEl.style.display = 'none';
   mostrarLoader(true);
 
   console.log("[Auth] Tentando login para:", email);
 
-  // Verifica se o email existe na lista de usuários locais
-  const usuario = USUARIOS_LOCAIS[email];
+  try {
+    var usuario = USUARIOS_LOCAIS[email];
 
-  if (usuario && usuario.senha === senha) {
-    console.log("[Auth] Login aprovado localmente. Role:", usuario.role);
-    
-    perfilUsuario = {
-      id: "local-" + email, // ID fictício para não conflitar com o banco
-      email: email,
-      role: usuario.role,
-      nome: usuario.nome
-    };
+    if (usuario && usuario.senha === senha) {
+      console.log("[Auth] Login aprovado localmente. Role:", usuario.role);
 
-    // Salva uma flag no navegador para manter o usuário logado ao recarregar
-    localStorage.setItem('frota_auth_user', JSON.stringify(perfilUsuario));
-    
-    // Inicia a aplicação
-    await iniciarApp();
-  } else {
-    console.log("[Auth] Credenciais inválidas.");
-    erroEl.textContent = "E-mail ou senha incorretos.";
+      perfilUsuario = {
+        id: "local-" + email,
+        email: email,
+        role: usuario.role,
+        nome: usuario.nome
+      };
+
+      try {
+        localStorage.setItem('frota_auth_user', JSON.stringify(perfilUsuario));
+      } catch (e) {
+        console.warn("[Auth] Não foi possível gravar no localStorage:", e);
+      }
+
+      await iniciarApp();
+    } else {
+      console.log("[Auth] Credenciais inválidas.");
+      erroEl.textContent = "E-mail ou senha incorretos.";
+      erroEl.style.display = 'block';
+      mostrarLoader(false);
+    }
+  } catch (e) {
+    console.error("[Auth] Erro inesperado no login:", e);
+    erroEl.textContent = "Erro ao efetuar login: " + (e.message || e);
     erroEl.style.display = 'block';
     mostrarLoader(false);
   }
 }
 
 async function fazerLogout() {
-  localStorage.removeItem('frota_auth_user');
+  try { localStorage.removeItem('frota_auth_user'); } catch (e) {}
   location.reload();
 }
 
 function carregarPerfilLocal() {
-  const saved = localStorage.getItem('frota_auth_user');
-  if (saved) {
-    perfilUsuario = JSON.parse(saved);
-    aplicarPermissoesUI();
-    return true;
+  try {
+    var saved = localStorage.getItem('frota_auth_user');
+    if (saved) {
+      perfilUsuario = JSON.parse(saved);
+      return true;
+    }
+  } catch (e) {
+    console.warn("[Auth] Falha ao ler localStorage:", e);
   }
   return false;
 }
 
 function aplicarPermissoesUI() {
-  const admin = isAdmin();
+  var admin = isAdmin();
   console.log("[Auth] Aplicando permissões. É admin?", admin);
 
-  const badge = document.getElementById('userBadge');
-  badge.style.display = 'block';
-  badge.textContent = (admin ? '🛡️ Admin' : '👤 Comum') + ' — ' + (perfilUsuario.nome || perfilUsuario.email);
+  var badge = document.getElementById('userBadge');
+  if (badge) {
+    badge.style.display = 'block';
+    badge.textContent = (admin ? '🛡️ Admin' : '👤 Comum') + ' — ' + ((perfilUsuario && (perfilUsuario.nome || perfilUsuario.email)) || '');
+  }
 
-  // Botão "Restaurar Padrão" (dashboard)
-  const btnReset = document.getElementById('btnResetarPadrao');
+  var btnReset = document.getElementById('btnResetarPadrao');
   if (btnReset) btnReset.style.display = admin ? '' : 'none';
 
-  // Aba "Inserir Novo Dado"
-  const tabCadastro = document.getElementById('tabBtnCadastro');
+  var tabCadastro = document.getElementById('tabBtnCadastro');
   if (tabCadastro) tabCadastro.style.display = admin ? '' : 'none';
 }
 
@@ -572,20 +638,31 @@ function aplicarPermissoesUI() {
    5) DADOS
    ============================================================ */
 async function carregarDados() {
-  mostrarLoader(true);
-  const { data, error } = await supabase
-    .from('registros')
-    .select('*')
-    .order('data', { ascending: false })
-    .order('criado_em', { ascending: false });
-  mostrarLoader(false);
-  if (error) {
-    console.error("Erro carregarDados:", error);
-    alert("Erro ao carregar dados: " + error.message);
+  if (!supabase) {
+    console.warn("[Dados] Supabase indisponível:", supabaseInitError ? supabaseInitError.message : "sem cliente");
     dados = [];
     return;
   }
-  dados = (data || []).map(dbParaApp);
+  mostrarLoader(true);
+  try {
+    var resp = await supabase
+      .from('registros')
+      .select('*')
+      .order('data', { ascending: false })
+      .order('criado_em', { ascending: false });
+
+    if (resp && resp.error) {
+      console.error("[Dados] Erro retornado pelo Supabase:", resp.error);
+      dados = [];
+    } else {
+      dados = ((resp && resp.data) || []).map(dbParaApp);
+    }
+  } catch (e) {
+    console.error("[Dados] Exceção ao carregar:", e);
+    dados = [];
+  } finally {
+    mostrarLoader(false);
+  }
 }
 
 async function recarregarDoBanco() {
@@ -637,8 +714,10 @@ function mudarAba(abaId) {
    7) AGENTE AUTOMÁTICO
    ============================================================ */
 function ajustarAgentePorClasse() {
-  var classe = document.getElementById('novoClasse').value;
+  var classeEl = document.getElementById('novoClasse');
   var campoAgente = document.getElementById('novoAgente');
+  if (!classeEl || !campoAgente) return;
+  var classe = classeEl.value;
   if (classe === 'Micro' || classe === 'Urbano') {
     campoAgente.value = 'Não há';
     campoAgente.disabled = true;
@@ -656,8 +735,13 @@ function ajustarAgentePorClasse() {
    8) SALVAR / EDITAR / EXCLUIR (somente admin)
    ============================================================ */
 async function salvarNovoRegistro(event) {
-  event.preventDefault();
+  if (event && event.preventDefault) event.preventDefault();
   if (!isAdmin()) { alert("Apenas administradores podem cadastrar/editar registros."); return; }
+
+  if (!supabase) {
+    alert("Não foi possível conectar ao banco de dados. Verifique a conexão e recarregue a página.");
+    return;
+  }
 
   var editandoId = document.getElementById('editandoId').value;
   var classeSelecionada = document.getElementById('novoClasse').value;
@@ -669,6 +753,9 @@ async function salvarNovoRegistro(event) {
   var rotaSelecionada = document.getElementById('novoRota').value;
   if (!rotaSelecionada) { alert('Selecione uma rota válida.'); return; }
 
+  var ocorrenciaSelecionada = document.getElementById('novoOcorrencia').value;
+  if (!ocorrenciaSelecionada) { alert('Selecione o tipo de ocorrência.'); return; }
+
   var item = {
     data: document.getElementById('novoData').value,
     carro: document.getElementById('novoCarro').value.trim(),
@@ -678,7 +765,7 @@ async function salvarNovoRegistro(event) {
     horaOcorrencia: document.getElementById('novoHoraOcorrencia').value,
     motorista: document.getElementById('novoMotorista').value.trim() || "—",
     agente: agenteFinal,
-    ocorrencia: document.getElementById('novoOcorrencia').value.trim(),
+    ocorrencia: ocorrenciaSelecionada,
     observacoes: document.getElementById('novoObservacoes').value.trim()
   };
 
@@ -689,13 +776,13 @@ async function salvarNovoRegistro(event) {
 
   try {
     if (editandoId) {
-      const { error } = await supabase.from('registros').update(appParaDb(item)).eq('id', editandoId);
-      if (error) throw error;
+      var respUpd = await supabase.from('registros').update(appParaDb(item)).eq('id', editandoId);
+      if (respUpd.error) throw respUpd.error;
       document.getElementById('msgEdicao').style.display = 'block';
       setTimeout(function() { document.getElementById('msgEdicao').style.display = 'none'; }, 2500);
     } else {
-      const { error } = await supabase.from('registros').insert([appParaDb(item)]);
-      if (error) throw error;
+      var respIns = await supabase.from('registros').insert([appParaDb(item)]);
+      if (respIns.error) throw respIns.error;
       document.getElementById('msgSucesso').style.display = 'block';
       setTimeout(function() { document.getElementById('msgSucesso').style.display = 'none'; }, 3500);
     }
@@ -763,7 +850,20 @@ function editarRegistro(id) {
   document.getElementById('novoHoraOcorrencia').value = reg.horaOcorrencia || '';
   document.getElementById('novoMotorista').value = reg.motorista === "—" ? "" : reg.motorista;
   document.getElementById('novoAgente').value = reg.agente;
-  document.getElementById('novoOcorrencia').value = reg.ocorrencia;
+
+  var selectOcorrencia = document.getElementById('novoOcorrencia');
+  var existeOcorrencia = false;
+  for (var k = 0; k < selectOcorrencia.options.length; k++) {
+    if (selectOcorrencia.options[k].value === reg.ocorrencia) { existeOcorrencia = true; break; }
+  }
+  if (!existeOcorrencia && reg.ocorrencia) {
+    var optOco = document.createElement('option');
+    optOco.value = reg.ocorrencia;
+    optOco.textContent = reg.ocorrencia + " (registro antigo)";
+    selectOcorrencia.appendChild(optOco);
+  }
+  selectOcorrencia.value = reg.ocorrencia;
+
   document.getElementById('novoObservacoes').value = reg.observacoes || '';
   ajustarAgentePorClasse();
 
@@ -779,26 +879,34 @@ function cancelarEdicao() { limparFormulario(); mudarAba('dashboard'); }
 
 async function excluirRegistro(id) {
   if (!isAdmin()) { alert("Apenas administradores podem excluir registros."); return; }
+  if (!supabase) { alert("Sem conexão com o banco de dados."); return; }
   if (!confirm("Tem certeza que deseja excluir este registro? Esta ação não pode ser desfeita.")) return;
   mostrarLoader(true);
-  const { error } = await supabase.from('registros').delete().eq('id', id);
-  mostrarLoader(false);
-  if (error) { alert("Erro ao excluir: " + error.message); return; }
-  await carregarDados();
-  render();
+  try {
+    var resp = await supabase.from('registros').delete().eq('id', id);
+    if (resp.error) throw resp.error;
+    await carregarDados();
+    render();
+  } catch (e) {
+    console.error(e);
+    alert("Erro ao excluir: " + (e.message || e));
+  } finally {
+    mostrarLoader(false);
+  }
 }
 
 async function resetarDadosPadrao() {
   if (!isAdmin()) { alert("Apenas administradores podem restaurar os dados padrão."); return; }
+  if (!supabase) { alert("Sem conexão com o banco de dados."); return; }
   if (!confirm("Isso apagará TODOS os registros do banco e reinserirá os dados iniciais. Confirma?")) return;
   mostrarLoader(true);
   try {
-    const { error: delErr } = await supabase.from('registros').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    if (delErr) throw delErr;
+    var delResp = await supabase.from('registros').delete().neq('id', '00000000-0000-0000-0000-000000000000');
+    if (delResp.error) throw delResp.error;
 
     if (dadosIniciais.length) {
-      const { error: insErr } = await supabase.from('registros').insert(dadosIniciais.map(appParaDb));
-      if (insErr) throw insErr;
+      var insResp = await supabase.from('registros').insert(dadosIniciais.map(appParaDb));
+      if (insResp.error) throw insResp.error;
     }
     await carregarDados();
     render();
@@ -816,9 +924,24 @@ async function resetarDadosPadrao() {
    ============================================================ */
 function classificarOcorrencia(o) {
   if (!o) return "neutral";
-  if (o.indexOf("Sem ocorr") !== -1 || o.indexOf("Sem maiores") !== -1) return "ok";
-  if (o.indexOf("Passagem não solicitada") !== -1) return "bad";
-  if (o.indexOf("Passou direto") !== -1 || o.indexOf("Discussão") !== -1) return "warn";
+  var txt = String(o);
+
+  if (txt === "Sem maiores ocorrências" || txt.indexOf("Sem ocorr") !== -1) return "ok";
+
+  if (txt === "Passagem não solicitada" ||
+      txt === "Veículo quebrado" ||
+      txt === "Sem máquina ou máquina com defeito") return "bad";
+
+  if (txt === "Atraso na saída do terminal" ||
+      txt === "Horário não consta no aplicativo" ||
+      txt === "Atraso na viagem" ||
+      txt === "Passou direto no ponto" ||
+      txt === "Reajuste de passagem" ||
+      txt === "Passagem solicitada") return "warn";
+
+  if (txt.indexOf("Passagem não solicitada") !== -1) return "bad";
+  if (txt.indexOf("Passou direto") !== -1 || txt.indexOf("Discussão") !== -1) return "warn";
+
   return "neutral";
 }
 function contar(arr, campo) {
@@ -853,11 +976,10 @@ function renderBars(containerId, entries, colorMap) {
    ============================================================ */
 var PALETA = ["#38bdf8", "#22c55e", "#f59e0b", "#ef4444", "#a78bfa", "#10b981", "#f472b6", "#14b8a6", "#eab308", "#6366f1", "#f97316", "#06b6d4"];
 
-/* Cores fixas por classe de veículo */
 function corClasse(nome) {
-  if (nome === "Executivo") return "#38bdf8"; // azul ciano
-  if (nome === "Urbano")    return "#a78bfa"; // roxo
-  if (nome === "Micro")     return "#f59e0b"; // âmbar
+  if (nome === "Executivo") return "#38bdf8";
+  if (nome === "Urbano")    return "#a78bfa";
+  if (nome === "Micro")     return "#f59e0b";
   return "#64748b";
 }
 
@@ -871,8 +993,10 @@ function corPara(nome, param, i) {
 }
 
 function gerarGraficoCustomizado() {
-  var tipo = document.getElementById("tipoGrafico").value;
+  var tipoEl = document.getElementById("tipoGrafico");
   var paramSelect = document.getElementById("parametroGrafico");
+  if (!tipoEl || !paramSelect) return;
+  var tipo = tipoEl.value;
 
   if (tipo === 'motoristaOcorrencia') {
     paramSelect.disabled = true;
@@ -888,7 +1012,7 @@ function gerarGraficoCustomizado() {
   var param = paramSelect.value;
   var nomeParametro = paramSelect.options[paramSelect.selectedIndex].text;
   document.getElementById("tituloGraficoCustomizado").textContent =
-    "Gráfico: " + nomeParametro + " — " + document.getElementById("tipoGrafico").selectedOptions[0].text;
+    "Gráfico: " + nomeParametro + " — " + tipoEl.selectedOptions[0].text;
 
   var dadosFiltrados = dados;
   if (param === 'motorista') dadosFiltrados = dados.filter(function(d) { return d.motorista !== "—"; });
@@ -1357,6 +1481,7 @@ function formatarData(iso) {
    ============================================================ */
 function popularSelectRotas() {
   var select = document.getElementById('novoRota');
+  if (!select) return;
   var placeholder = select.querySelector('option[value=""]');
   select.innerHTML = '';
   if (placeholder) select.appendChild(placeholder);
@@ -1369,35 +1494,84 @@ function popularSelectRotas() {
 }
 
 async function iniciarApp() {
-  document.getElementById('loginOverlay').style.display = 'none';
-  document.getElementById('btnSair').style.display = 'block';
+  try {
+    document.getElementById('loginOverlay').style.display = 'none';
+    document.getElementById('btnSair').style.display = 'block';
 
-  await carregarDados();
-  popularSelectRotas();
-  ajustarAgentePorClasse();
-  render();
-  sincronizarSubtituloRelatorio();
+    aplicarPermissoesUI();
+
+    await carregarDados();
+    popularSelectRotas();
+    ajustarAgentePorClasse();
+    render();
+    sincronizarSubtituloRelatorio();
+  } catch (e) {
+    console.error("[Init] Erro ao iniciar app:", e);
+    // Garante que o loader saia mesmo em caso de erro
+    mostrarLoader(false);
+    // Mesmo com erro, libera a UI
+    try {
+      popularSelectRotas();
+      ajustarAgentePorClasse();
+      render();
+    } catch (e2) { console.error(e2); }
+  }
 }
 
 function inicializar() {
-  document.getElementById("mes").addEventListener("change", render);
-  document.getElementById("classe").addEventListener("change", render);
-  document.getElementById("busca").addEventListener("input", render);
-  document.getElementById("limpar").addEventListener("click", function() {
-    document.getElementById("mes").value = "all";
-    document.getElementById("classe").value = "all";
-    document.getElementById("busca").value = "";
-    render();
-  });
-  var relMes = document.getElementById('relMes');
-  var relClasse = document.getElementById('relClasse');
-  if (relMes) relMes.addEventListener('change', sincronizarSubtituloRelatorio);
-  if (relClasse) relClasse.addEventListener('change', sincronizarSubtituloRelatorio);
+  try {
+    var mesEl = document.getElementById("mes");
+    var classeEl = document.getElementById("classe");
+    var buscaEl = document.getElementById("busca");
+    var limparEl = document.getElementById("limpar");
 
-  if (carregarPerfilLocal()) {
-    iniciarApp();
-  } else {
-    document.getElementById('loginOverlay').style.display = 'flex';
+    if (mesEl) mesEl.addEventListener("change", render);
+    if (classeEl) classeEl.addEventListener("change", render);
+    if (buscaEl) buscaEl.addEventListener("input", render);
+    if (limparEl) limparEl.addEventListener("click", function() {
+      document.getElementById("mes").value = "all";
+      document.getElementById("classe").value = "all";
+      document.getElementById("busca").value = "";
+      render();
+    });
+
+    var relMes = document.getElementById('relMes');
+    var relClasse = document.getElementById('relClasse');
+    if (relMes) relMes.addEventListener('change', sincronizarSubtituloRelatorio);
+    if (relClasse) relClasse.addEventListener('change', sincronizarSubtituloRelatorio);
+
+    if (carregarPerfilLocal()) {
+      iniciarApp();
+    } else {
+      document.getElementById('loginOverlay').style.display = 'flex';
+    }
+
+    // Aviso (não bloqueante) se o Supabase falhou
+    if (supabaseInitError) {
+      console.warn("[Init] Supabase não inicializado:", supabaseInitError.message);
+      var erroEl = document.getElementById('loginErro');
+      if (erroEl && !localStorage.getItem('frota_auth_user')) {
+        // Só mostra no login se ainda não estiver logado
+        erroEl.textContent = "Aviso: banco de dados indisponível (" + supabaseInitError.message + "). O login local ainda funciona, mas os dados não serão carregados.";
+        erroEl.style.display = 'block';
+      }
+    }
+
+    // Timeout de segurança: nunca deixa o loader preso
+    setTimeout(function() {
+      var loader = document.getElementById('loader');
+      if (loader && loader.style.display === 'flex') {
+        console.warn("[Init] Timeout de segurança do loader acionado.");
+        loader.style.display = 'none';
+      }
+    }, 15000);
+
+  } catch (e) {
+    console.error("[Init] Erro crítico na inicialização:", e);
+    mostrarLoader(false);
+    // Ainda assim exibe o login para o usuário não ficar travado
+    var ov = document.getElementById('loginOverlay');
+    if (ov) ov.style.display = 'flex';
   }
 }
 
