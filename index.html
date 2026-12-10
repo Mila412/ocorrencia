@@ -178,10 +178,10 @@
     <input id="busca" type="text" placeholder="Carro, rota, motorista, agente ou ocorrência...">
     <button class="btn" id="limpar">Limpar filtros</button>
     <button class="btn btn-secondary" onclick="recarregarDoBanco()" title="Sincronizar com o banco">&#128260; Atualizar</button>
-    <button class="btn btn-info" onclick="testarConexao()" title="Diagnóstico da conexão">&#128269; Testar conexão</button>
+    <button class="btn btn-info" id="btnTestarConexao" onclick="testarConexao()" title="Diagnóstico da conexão">&#128269; Testar conexão</button>
     <button class="btn btn-warn" id="btnSemear" onclick="semearDadosIniciais()" title="Só insere se o banco estiver vazio">&#127793; Semear (só se vazio)</button>
     <button class="btn btn-secondary" id="btnRestaurarBackup" onclick="restaurarBackupLocal()" title="Restaurar de um backup local">&#9851; Restaurar backup</button>
-    <button class="btn btn-secondary" onclick="baixarJSON()" title="Baixar dados em JSON">&#11015; Baixar JSON</button>
+    <button class="btn btn-secondary" id="btnBaixarJSON" onclick="baixarJSON()" title="Baixar dados em JSON">&#11015; Baixar JSON</button>
     <button class="btn btn-danger" id="btnResetarPadrao" onclick="resetarDadosPadrao()" title="APAGA TUDO e reinsere dados de exemplo">&#9888; Resetar (APAGA tudo)</button>
     <span id="backupInfo"></span>
   </div>
@@ -407,24 +407,12 @@ async function apiRequest(method, endpoint, body, extraHeaders) {
   return text ? JSON.parse(text) : null;
 }
 
-async function dbSelectAll() {
-  return await apiRequest('GET', 'registros?select=*&order=data.desc');
-}
-async function dbInsert(record) {
-  return await apiRequest('POST', 'registros', record, { 'Prefer': 'return=representation' });
-}
-async function dbInsertMany(records) {
-  return await apiRequest('POST', 'registros', records, { 'Prefer': 'return=representation' });
-}
-async function dbUpdate(id, record) {
-  return await apiRequest('PATCH', 'registros?id=eq.' + encodeURIComponent(id), record, { 'Prefer': 'return=representation' });
-}
-async function dbDelete(id) {
-  return await apiRequest('DELETE', 'registros?id=eq.' + encodeURIComponent(id), null);
-}
-async function dbDeleteAll() {
-  return await apiRequest('DELETE', 'registros?id=neq.00000000-0000-0000-0000-000000000000', null);
-}
+async function dbSelectAll() { return await apiRequest('GET', 'registros?select=*&order=data.desc'); }
+async function dbInsert(record) { return await apiRequest('POST', 'registros', record, { 'Prefer': 'return=representation' }); }
+async function dbInsertMany(records) { return await apiRequest('POST', 'registros', records, { 'Prefer': 'return=representation' }); }
+async function dbUpdate(id, record) { return await apiRequest('PATCH', 'registros?id=eq.' + encodeURIComponent(id), record, { 'Prefer': 'return=representation' }); }
+async function dbDelete(id) { return await apiRequest('DELETE', 'registros?id=eq.' + encodeURIComponent(id), null); }
+async function dbDeleteAll() { return await apiRequest('DELETE', 'registros?id=neq.00000000-0000-0000-0000-000000000000', null); }
 async function dbCount() {
   var resp = await fetch(SUPABASE_URL + '/rest/v1/registros?select=id&limit=1', {
     method: 'GET',
@@ -443,15 +431,19 @@ async function dbCount() {
 }
 
 /* ============================================================
-   DIAGNÓSTICO DE CONEXÃO
+   DIAGNÓSTICO DE CONEXÃO — RESTRITO A ADMIN
    ============================================================ */
 async function testarConexao() {
+  if (!isAdmin()) {
+    alert("Acesso restrito a administradores.");
+    return;
+  }
+
   var out = [];
   out.push("=== DIAGNÓSTICO DE CONEXÃO ===\n");
   out.push("Projeto: " + SUPABASE_URL);
   out.push("Chave (início): " + SUPABASE_ANON_KEY.substring(0, 25) + "...\n");
 
-  // Teste 1: alcançar o servidor
   try {
     out.push("[1] Servidor Supabase alcançável?");
     var r1 = await fetch(SUPABASE_URL + '/rest/v1/', {
@@ -464,7 +456,6 @@ async function testarConexao() {
     out.push("    → Verifique sua conexão de internet ou se o firewall está bloqueando o domínio " + SUPABASE_URL);
   }
 
-  // Teste 2: tabela existe + RLS permite SELECT
   try {
     out.push("\n[2] Tabela 'registros' existe e é legível?");
     var r2 = await fetch(SUPABASE_URL + '/rest/v1/registros?select=id&limit=1', {
@@ -498,7 +489,6 @@ async function testarConexao() {
     out.push("    ❌ FALHOU: " + e.message);
   }
 
-  // Teste 3: buscar tudo
   try {
     out.push("\n[3] Buscar todos os registros...");
     var registros = await dbSelectAll();
@@ -648,6 +638,10 @@ async function restaurarBackupLocal() {
 }
 
 function baixarJSON() {
+  if (!isAdmin()) {
+    alert("Acesso restrito a administradores.");
+    return;
+  }
   try {
     if (!dados || !dados.length) { alert("Nenhum dado para baixar."); return; }
     var blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
@@ -701,6 +695,10 @@ function carregarPerfilLocal() {
   } catch (e) {}
   return false;
 }
+
+/* ============================================================
+   APLICAR PERMISSÕES NA UI
+   ============================================================ */
 function aplicarPermissoesUI() {
   var admin = isAdmin();
   var badge = document.getElementById('userBadge');
@@ -708,10 +706,14 @@ function aplicarPermissoesUI() {
     badge.style.display = 'block';
     badge.textContent = (admin ? '🛡️ Admin' : '👤 Comum') + ' — ' + ((perfilUsuario && (perfilUsuario.nome || perfilUsuario.email)) || '');
   }
-  ['btnResetarPadrao','btnSemear','btnRestaurarBackup'].forEach(function(id){
+
+  // Botões restritos ao admin
+  ['btnResetarPadrao', 'btnSemear', 'btnRestaurarBackup', 'btnTestarConexao', 'btnBaixarJSON'].forEach(function(id) {
     var el = document.getElementById(id);
     if (el) el.style.display = admin ? '' : 'none';
   });
+
+  // Aba "Inserir Novo Dado"
   var tabCadastro = document.getElementById('tabBtnCadastro');
   if (tabCadastro) tabCadastro.style.display = admin ? '' : 'none';
 }
@@ -729,9 +731,12 @@ async function carregarDados() {
   } catch (e) {
     console.error("[Dados] Erro:", e);
     dados = [];
-    setTimeout(function() {
-      alert("Erro ao carregar dados do banco:\n\n" + e.message + "\n\nClique em '🔍 Testar conexão' para diagnosticar.");
-    }, 200);
+    // Apenas admin vê o erro detalhado
+    if (isAdmin()) {
+      setTimeout(function() {
+        alert("Erro ao carregar dados do banco:\n\n" + e.message + "\n\nClique em '🔍 Testar conexão' para diagnosticar.");
+      }, 200);
+    }
   } finally {
     mostrarLoader(false);
   }
