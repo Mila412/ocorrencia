@@ -4,8 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Dashboard Operacional — Frota Atlântico</title>
-<!-- CORREÇÃO: Versão do CDN fixada para uma versão estável (2.47.0) -->
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.47.0"></script>
+<!-- SEM CDN! Comunicação feita via REST API com fetch -->
 <style>
   :root{
     --bg:#0f172a; --card:#1e293b; --card2:#243449; --txt:#e2e8f0;
@@ -35,6 +34,7 @@
   .btn-warn{background:var(--yellow);color:#0f172a}
   .btn-secondary{background:var(--card2);color:var(--txt);border:1px solid var(--border)}
   .btn-success{background:var(--green);color:#0f172a}
+  .btn-info{background:#a78bfa;color:#0f172a}
   .btn-small{padding:5px 10px;font-size:.78rem;border-radius:6px}
 
   .form-panel{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:24px;max-width:700px;margin:0 auto;}
@@ -115,20 +115,17 @@
   .checkbox-grid input{accent-color:var(--accent)}
   .report-preview-note{font-size:.8rem;color:var(--muted);margin-top:8px;line-height:1.4;}
 
-  /* LOGIN */
   #loginOverlay{position:fixed;inset:0;background:rgba(15,23,42,.97);display:flex;align-items:center;justify-content:center;z-index:9999;}
   #loginOverlay .login-box{background:#1e293b;padding:32px;border-radius:12px;border:1px solid #334155;max-width:400px;width:90%;}
   #loginOverlay input{width:100%;padding:10px;background:#243449;border:1px solid #334155;border-radius:8px;color:#e2e8f0;}
-  #loginErro{display:none;background:rgba(239,68,68,.15);color:#ef4444;padding:10px;border-radius:8px;margin-bottom:12px;font-size:.85rem;}
+  #loginErro{display:none;background:rgba(239,68,68,.15);color:#ef4444;padding:10px;border-radius:8px;margin-bottom:12px;font-size:.85rem;white-space:pre-wrap;}
   #btnSair{display:none;position:fixed;top:16px;right:16px;background:#ef4444;color:#fff;border:none;padding:8px 14px;border-radius:8px;cursor:pointer;font-weight:600;z-index:100;}
   #userBadge{display:none;position:fixed;top:16px;right:110px;background:#243449;color:#38bdf8;border:1px solid #334155;padding:8px 14px;border-radius:8px;font-weight:600;font-size:.85rem;z-index:100;}
 
   #loader{display:none;position:fixed;inset:0;background:rgba(15,23,42,.6);z-index:9998;align-items:center;justify-content:center;color:#38bdf8;font-size:1.2rem;font-weight:600;}
 
-  /* Backup indicator */
   #backupInfo{display:none;font-size:.75rem;color:var(--muted);background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:6px 10px;}
 
-  /* Campos de "outra ocorrência" e "outra rota" */
   #grupoOcorrenciaOutra{display:none;}
   #grupoOcorrenciaOutra.ativo{display:flex;}
   #grupoRotaOutra{display:none;}
@@ -157,7 +154,6 @@
   <button class="tab-btn" onclick="mudarAba('relatorio-pdf')">&#128424; Relatório PDF</button>
 </div>
 
-<!-- ABA 1: DASHBOARD -->
 <div id="tab-dashboard" class="tab-content active">
   <div class="filters">
     <label for="mes">Mês:</label>
@@ -182,9 +178,11 @@
     <input id="busca" type="text" placeholder="Carro, rota, motorista, agente ou ocorrência...">
     <button class="btn" id="limpar">Limpar filtros</button>
     <button class="btn btn-secondary" onclick="recarregarDoBanco()" title="Sincronizar com o banco">&#128260; Atualizar</button>
+    <button class="btn btn-info" onclick="testarConexao()" title="Diagnóstico da conexão">&#128269; Testar conexão</button>
     <button class="btn btn-warn" id="btnSemear" onclick="semearDadosIniciais()" title="Só insere se o banco estiver vazio">&#127793; Semear (só se vazio)</button>
-    <button class="btn btn-secondary" id="btnRestaurarBackup" onclick="restaurarBackupLocal()" title="Restaurar de um backup salvo neste navegador">&#9851; Restaurar backup local</button>
-    <button class="btn btn-danger" id="btnResetarPadrao" onclick="resetarDadosPadrao()" title="APAGA TUDO e reinsere dados de exemplo (requer confirmação digitada)">&#9888; Resetar (APAGA tudo)</button>
+    <button class="btn btn-secondary" id="btnRestaurarBackup" onclick="restaurarBackupLocal()" title="Restaurar de um backup local">&#9851; Restaurar backup</button>
+    <button class="btn btn-secondary" onclick="baixarJSON()" title="Baixar dados em JSON">&#11015; Baixar JSON</button>
+    <button class="btn btn-danger" id="btnResetarPadrao" onclick="resetarDadosPadrao()" title="APAGA TUDO e reinsere dados de exemplo">&#9888; Resetar (APAGA tudo)</button>
     <span id="backupInfo"></span>
   </div>
 
@@ -198,10 +196,7 @@
   </div>
 
   <div class="table-wrap">
-    <div class="table-head">
-      <h2>Registros detalhados</h2>
-      <span class="count" id="count"></span>
-    </div>
+    <div class="table-head"><h2>Registros detalhados</h2><span class="count" id="count"></span></div>
     <div class="scroll">
       <table>
         <thead>
@@ -216,30 +211,21 @@
   </div>
 </div>
 
-<!-- ABA 2: INSERÇÃO / EDIÇÃO -->
 <div id="tab-cadastro" class="tab-content">
   <div class="form-panel">
     <h2 id="tituloFormulario">Cadastrar Novo Registro na Frota</h2>
     <p class="sub" style="margin-bottom:16px;" id="subtituloFormulario">Preencha os campos abaixo com os dados operacionais, horários e observações.</p>
     <div id="msgSucesso" class="msg-sucesso">Registro adicionado com sucesso! O dashboard foi atualizado.</div>
-    <div id="msgEdicao" class="form-aviso-edicao">Você está editando um registro existente. Altere os campos e clique em "Salvar Alterações".</div>
+    <div id="msgEdicao" class="form-aviso-edicao">Você está editando um registro existente.</div>
 
     <form id="formCadastro" onsubmit="salvarNovoRegistro(event)">
       <input type="hidden" id="editandoId" value="">
       <div class="form-grid">
-        <div class="form-group">
-          <label for="novoData">Data da Ocorrência *</label>
-          <input type="date" id="novoData" required>
-        </div>
-        <div class="form-group">
-          <label for="novoCarro">Número do Carro *</label>
-          <input type="text" id="novoCarro" placeholder="Ex: 882318" required>
-        </div>
+        <div class="form-group"><label for="novoData">Data da Ocorrência *</label><input type="date" id="novoData" required></div>
+        <div class="form-group"><label for="novoCarro">Número do Carro *</label><input type="text" id="novoCarro" placeholder="Ex: 882318" required></div>
         <div class="form-group">
           <label for="novoRota">Rota *</label>
-          <select id="novoRota" required onchange="ajustarRotaOutra()">
-            <option value="">— Selecione a rota —</option>
-          </select>
+          <select id="novoRota" required onchange="ajustarRotaOutra()"><option value="">— Selecione a rota —</option></select>
         </div>
         <div class="form-group">
           <label for="novoClasse">Classe do Veículo *</label>
@@ -251,21 +237,11 @@
         </div>
         <div class="form-group full" id="grupoRotaOutra">
           <label for="novoRotaOutra">Descrição da Outra Rota *</label>
-          <input type="text" id="novoRotaOutra" placeholder="Digite a rota personalizada (ex: 999 - Linha Especial X Centro)">
-          <span class="opcional" style="font-size:.75rem;">Essa rota será salva e aparecerá normalmente nos gráficos e relatórios.</span>
+          <input type="text" id="novoRotaOutra" placeholder="Digite a rota personalizada...">
         </div>
-        <div class="form-group">
-          <label for="novoHoraSaida">Horário de Saída <span class="opcional">(opcional)</span></label>
-          <input type="time" id="novoHoraSaida">
-        </div>
-        <div class="form-group">
-          <label for="novoMotorista">Motorista</label>
-          <input type="text" id="novoMotorista" placeholder="Ex: Lazaro (ou deixe —)">
-        </div>
-        <div class="form-group">
-          <label for="novoAgente">Agente Responsável *</label>
-          <input type="text" id="novoAgente" placeholder="Ex: Carlos Silva" required>
-        </div>
+        <div class="form-group"><label for="novoHoraSaida">Horário de Saída <span class="opcional">(opcional)</span></label><input type="time" id="novoHoraSaida"></div>
+        <div class="form-group"><label for="novoMotorista">Motorista</label><input type="text" id="novoMotorista" placeholder="Ex: Lazaro"></div>
+        <div class="form-group"><label for="novoAgente">Agente Responsável *</label><input type="text" id="novoAgente" placeholder="Ex: Carlos Silva" required></div>
         <div class="form-group">
           <label for="novoOcorrencia">Tipo de Ocorrência Principal *</label>
           <select id="novoOcorrencia" required onchange="ajustarOcorrenciaOutra()">
@@ -286,16 +262,9 @@
         <div class="form-group full" id="grupoOcorrenciaOutra">
           <label for="novoOcorrenciaOutra">Descrição da Outra Ocorrência *</label>
           <input type="text" id="novoOcorrenciaOutra" placeholder="Digite a ocorrência personalizada...">
-          <span class="opcional" style="font-size:.75rem;">Essa ocorrência será salva e aparecerá normalmente nos gráficos e relatórios.</span>
         </div>
-        <div class="form-group">
-          <label for="novoHoraOcorrencia">Horário da Ocorrência *</label>
-          <input type="time" id="novoHoraOcorrencia" required>
-        </div>
-        <div class="form-group full">
-          <label for="novoObservacoes">Observações Detalhadas</label>
-          <textarea id="novoObservacoes" placeholder="Descreva aqui todas as observações, detalhes adicionais ou notas operacionais..."></textarea>
-        </div>
+        <div class="form-group"><label for="novoHoraOcorrencia">Horário da Ocorrência *</label><input type="time" id="novoHoraOcorrencia" required></div>
+        <div class="form-group full"><label for="novoObservacoes">Observações Detalhadas</label><textarea id="novoObservacoes" placeholder="Descreva..."></textarea></div>
       </div>
       <div style="display:flex;gap:12px;">
         <button type="submit" class="btn" style="flex:1;padding:12px;font-size:1rem;" id="btnSalvar">Salvar e Enviar para o Dashboard</button>
@@ -305,11 +274,9 @@
   </div>
 </div>
 
-<!-- ABA 3: GRÁFICOS CUSTOMIZADOS -->
 <div id="tab-gerador-graficos" class="tab-content">
   <div class="form-panel" style="max-width:980px;">
     <h2>Módulo de Geração de Gráficos</h2>
-    <p class="sub" style="margin-bottom:16px;">Selecione o critério e o tipo de gráfico desejado para gerar visualizações dinâmicas.</p>
     <div class="chart-config">
       <label for="parametroGrafico">Agrupar por:</label>
       <select id="parametroGrafico" onchange="gerarGraficoCustomizado()">
@@ -340,24 +307,13 @@
   </div>
 </div>
 
-<!-- ABA 4: RELATÓRIO PDF -->
 <div id="tab-relatorio-pdf" class="tab-content">
   <div class="form-panel report-config" style="max-width:900px;">
     <h2>Relatório Personalizado para Impressão / PDF</h2>
-    <p class="sub" style="margin-bottom:16px;">Configure o relatório com base nos filtros e escolha as colunas a serem impressas.</p>
     <div class="form-grid">
-      <div class="form-group full">
-        <label for="tituloRelatorio">Título do Relatório</label>
-        <input type="text" id="tituloRelatorio" value="Relatório Operacional — Frota Atlântico">
-      </div>
-      <div class="form-group">
-        <label for="subtituloRelatorio">Subtítulo / Período</label>
-        <input type="text" id="subtituloRelatorio" placeholder="Ex: Período: Agosto/2026 — Classe: Urbano">
-      </div>
-      <div class="form-group">
-        <label for="responsavelRelatorio">Responsável / Emitido por</label>
-        <input type="text" id="responsavelRelatorio" placeholder="Ex: Nome do gestor">
-      </div>
+      <div class="form-group full"><label for="tituloRelatorio">Título do Relatório</label><input type="text" id="tituloRelatorio" value="Relatório Operacional — Frota Atlântico"></div>
+      <div class="form-group"><label for="subtituloRelatorio">Subtítulo / Período</label><input type="text" id="subtituloRelatorio" placeholder="Ex: Período: Agosto/2026"></div>
+      <div class="form-group"><label for="responsavelRelatorio">Responsável / Emitido por</label><input type="text" id="responsavelRelatorio" placeholder="Ex: Nome do gestor"></div>
     </div>
     <div class="form-group full" style="margin-bottom:16px;">
       <label>Colunas a incluir no relatório</label>
@@ -374,29 +330,12 @@
         <label><input type="checkbox" value="observacoes" checked> Observações</label>
       </div>
     </div>
-    <div class="form-group full" style="margin-bottom:16px;">
-      <label for="observacoesRelatorio">Observações Finais do Relatório</label>
-      <textarea id="observacoesRelatorio" placeholder="Texto que aparecerá no rodapé do relatório..."></textarea>
-    </div>
+    <div class="form-group full" style="margin-bottom:16px;"><label for="observacoesRelatorio">Observações Finais do Relatório</label><textarea id="observacoesRelatorio" placeholder="Texto que aparecerá no rodapé..."></textarea></div>
     <div class="filters" style="margin-bottom:16px;">
       <label for="relMes">Mês:</label>
-      <select id="relMes">
-        <option value="all">Todos</option>
-        <option value="2026-08">Agosto/2026</option>
-        <option value="2026-09">Setembro/2026</option>
-        <option value="2026-10">Outubro/2026</option>
-        <option value="2026-11">Novembro/2026</option>
-        <option value="2026-12">Dezembro/2026</option>
-        <option value="2027-01">Janeiro/2027</option>
-        <option value="2027-02">Fevereiro/2027</option>
-      </select>
+      <select id="relMes"><option value="all">Todos</option><option value="2026-08">Agosto/2026</option><option value="2026-09">Setembro/2026</option><option value="2026-10">Outubro/2026</option><option value="2026-11">Novembro/2026</option><option value="2026-12">Dezembro/2026</option><option value="2027-01">Janeiro/2027</option><option value="2027-02">Fevereiro/2027</option></select>
       <label for="relClasse">Classe:</label>
-      <select id="relClasse">
-        <option value="all">Todas</option>
-        <option value="Executivo">Executivo</option>
-        <option value="Urbano">Urbano</option>
-        <option value="Micro">Micro</option>
-      </select>
+      <select id="relClasse"><option value="all">Todas</option><option value="Executivo">Executivo</option><option value="Urbano">Urbano</option><option value="Micro">Micro</option></select>
       <label for="relBusca">Busca:</label>
       <input id="relBusca" type="text" placeholder="Filtrar registros...">
     </div>
@@ -404,7 +343,7 @@
       <button class="btn btn-success" style="flex:1;padding:12px;font-size:1rem;" onclick="gerarRelatorioPDF()">Gerar Relatório (Imprimir / Salvar PDF)</button>
       <button class="btn btn-secondary" style="padding:12px;font-size:1rem;" onclick="previsualizarRelatorio()">Pré-visualizar</button>
     </div>
-    <p class="report-preview-note">Dica: ao abrir a janela de impressão, escolha <strong>"Salvar como PDF"</strong>. Formato A4 paisagem.</p>
+    <p class="report-preview-note">Dica: escolha <strong>"Salvar como PDF"</strong>. Formato A4 paisagem.</p>
     <div id="previewRelatorio" style="margin-top:20px;display:none;">
       <h3 style="color:var(--accent);margin-bottom:10px;">Pré-visualização</h3>
       <div id="previewContent" style="background:#fff;color:#000;padding:20px;border-radius:8px;font-family:Arial,sans-serif;font-size:12px;overflow:auto;"></div>
@@ -412,22 +351,15 @@
   </div>
 </div>
 
-<!-- OVERLAY DE LOGIN -->
 <div id="loginOverlay">
   <div class="login-box">
     <h2 style="color:#38bdf8;margin-bottom:8px;">&#128652; Frota Atlântico</h2>
     <p style="color:#94a3b8;font-size:.85rem;margin-bottom:20px;">Faça login para acessar o dashboard</p>
     <div id="loginErro"></div>
     <form onsubmit="fazerLogin(event)">
-      <div style="margin-bottom:12px;">
-        <input type="email" id="loginEmail" placeholder="Email" required autocomplete="username">
-      </div>
-      <div style="margin-bottom:16px;">
-        <input type="password" id="loginSenha" placeholder="Senha" required autocomplete="current-password">
-      </div>
-      <button type="submit" style="width:100%;padding:12px;background:#38bdf8;color:#0f172a;border:none;border-radius:8px;font-weight:700;cursor:pointer;">
-        Entrar
-      </button>
+      <div style="margin-bottom:12px;"><input type="email" id="loginEmail" placeholder="Email" required autocomplete="username"></div>
+      <div style="margin-bottom:16px;"><input type="password" id="loginSenha" placeholder="Senha" required autocomplete="current-password"></div>
+      <button type="submit" style="width:100%;padding:12px;background:#38bdf8;color:#0f172a;border:none;border-radius:8px;font-weight:700;cursor:pointer;">Entrar</button>
     </form>
     <p style="color:#64748b;font-size:.75rem;margin-top:16px;text-align:center;line-height:1.4;">
       👤 Comum: visualiza e exporta relatórios<br>
@@ -444,40 +376,147 @@
 "use strict";
 
 /* ============================================================
-   1) CONFIGURAÇÃO SUPABASE — CRIAÇÃO ROBUSTA
+   API REST DIRETA — SEM DEPENDER DO CDN SUPABASE-JS
    ============================================================ */
 var SUPABASE_URL = "https://rurqsxauamffomgzvsof.supabase.co";
 var SUPABASE_ANON_KEY = "sb_publishable_boVNYKdO0F6po6XcyaaIcQ_nGDmgoFG";
 
-var supabaseClient = null; // Renomeado para evitar conflito com a global 'supabase'
-var supabaseInitError = null;
+async function apiRequest(method, endpoint, body, extraHeaders) {
+  var url = SUPABASE_URL + '/rest/v1/' + endpoint;
+  var headers = {
+    'apikey': SUPABASE_ANON_KEY,
+    'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+    'Content-Type': 'application/json'
+  };
+  if (extraHeaders) Object.assign(headers, extraHeaders);
 
-(function criarClienteSupabase() {
-  try {
-    // CORREÇÃO: A biblioteca v2 via CDN expõe a global 'supabase' com o método 'createClient'.
-    // A referência 'window.supabase' não é necessária.
-    if (typeof supabase !== 'undefined' && supabase && typeof supabase.createClient === 'function') {
-      supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-      console.log("[Supabase] Cliente criado com sucesso.");
-      return;
-    }
-
-    // Fallback para o caso de a global ser 'Supabase' (menos comum, mas possível)
-    if (typeof Supabase !== 'undefined' && Supabase && typeof Supabase.createClient === 'function') {
-      supabaseClient = Supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-      console.log("[Supabase] Cliente criado com sucesso (usando global Supabase).");
-      return;
-    }
-
-    throw new Error("Biblioteca Supabase não encontrada. O script do CDN pode ter falhado ao carregar.");
-  } catch (e) {
-    supabaseInitError = e;
-    console.error("[Supabase] Falha ao inicializar cliente:", e);
+  var opts = { method: method, headers: headers };
+  if (body !== undefined && body !== null) {
+    opts.body = typeof body === 'string' ? body : JSON.stringify(body);
   }
-})();
+
+  var resp = await fetch(url, opts);
+  var text = await resp.text();
+
+  if (!resp.ok) {
+    var errMsg = text;
+    try { var ej = JSON.parse(text); if (ej.message) errMsg = ej.message; if (ej.hint) errMsg += ' — ' + ej.hint; if (ej.details) errMsg += ' — ' + ej.details; } catch(e){}
+    throw new Error('HTTP ' + resp.status + ' — ' + errMsg);
+  }
+
+  return text ? JSON.parse(text) : null;
+}
+
+async function dbSelectAll() {
+  return await apiRequest('GET', 'registros?select=*&order=data.desc');
+}
+async function dbInsert(record) {
+  return await apiRequest('POST', 'registros', record, { 'Prefer': 'return=representation' });
+}
+async function dbInsertMany(records) {
+  return await apiRequest('POST', 'registros', records, { 'Prefer': 'return=representation' });
+}
+async function dbUpdate(id, record) {
+  return await apiRequest('PATCH', 'registros?id=eq.' + encodeURIComponent(id), record, { 'Prefer': 'return=representation' });
+}
+async function dbDelete(id) {
+  return await apiRequest('DELETE', 'registros?id=eq.' + encodeURIComponent(id), null);
+}
+async function dbDeleteAll() {
+  return await apiRequest('DELETE', 'registros?id=neq.00000000-0000-0000-0000-000000000000', null);
+}
+async function dbCount() {
+  var resp = await fetch(SUPABASE_URL + '/rest/v1/registros?select=id&limit=1', {
+    method: 'GET',
+    headers: {
+      'apikey': SUPABASE_ANON_KEY,
+      'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+      'Prefer': 'count=exact'
+    }
+  });
+  var range = resp.headers.get('Content-Range');
+  if (range) {
+    var parts = range.split('/');
+    return parseInt(parts[1], 10) || 0;
+  }
+  return 0;
+}
 
 /* ============================================================
-   1.1) AUTENTICAÇÃO LOCAL (HARDCODED)
+   DIAGNÓSTICO DE CONEXÃO
+   ============================================================ */
+async function testarConexao() {
+  var out = [];
+  out.push("=== DIAGNÓSTICO DE CONEXÃO ===\n");
+  out.push("Projeto: " + SUPABASE_URL);
+  out.push("Chave (início): " + SUPABASE_ANON_KEY.substring(0, 25) + "...\n");
+
+  // Teste 1: alcançar o servidor
+  try {
+    out.push("[1] Servidor Supabase alcançável?");
+    var r1 = await fetch(SUPABASE_URL + '/rest/v1/', {
+      method: 'GET',
+      headers: { 'apikey': SUPABASE_ANON_KEY, 'Authorization': 'Bearer ' + SUPABASE_ANON_KEY }
+    });
+    out.push("    Status: " + r1.status + " " + r1.statusText);
+  } catch (e) {
+    out.push("    ❌ FALHOU: " + e.message);
+    out.push("    → Verifique sua conexão de internet ou se o firewall está bloqueando o domínio " + SUPABASE_URL);
+  }
+
+  // Teste 2: tabela existe + RLS permite SELECT
+  try {
+    out.push("\n[2] Tabela 'registros' existe e é legível?");
+    var r2 = await fetch(SUPABASE_URL + '/rest/v1/registros?select=id&limit=1', {
+      headers: {
+        'apikey': SUPABASE_ANON_KEY,
+        'Authorization': 'Bearer ' + SUPABASE_ANON_KEY,
+        'Prefer': 'count=exact'
+      }
+    });
+    var range = r2.headers.get('Content-Range');
+    out.push("    Status: " + r2.status);
+    out.push("    Total de registros: " + (range ? range.split('/')[1] : '(desconhecido)'));
+    if (r2.status === 401) out.push("    ❌ Chave de API inválida ou expirada");
+    else if (r2.status === 403) out.push("    ❌ RLS bloqueando leitura. Rode no SQL Editor: CREATE POLICY \"leitura_publica\" ON registros FOR SELECT TO anon USING (true);");
+    else if (r2.status === 404) out.push("    ❌ Tabela 'registros' não existe");
+    else if (r2.status === 200) {
+      var body = await r2.text();
+      var count = range ? parseInt(range.split('/')[1], 10) : 0;
+      if (count === 0) {
+        out.push("    ⚠️ Tabela existe mas está VAZIA (0 registros)");
+        out.push("    → Os dados foram apagados. Restaure via Database → Backups no painel do Supabase");
+        out.push("    → Ou clique em 'Restaurar backup' se você tem backup local");
+      } else {
+        out.push("    ✅ Tabela tem " + count + " registro(s) e é acessível");
+      }
+      if (body) out.push("    Amostra: " + body.substring(0, 200));
+    } else {
+      out.push("    Erro: " + (await r2.text()).substring(0, 300));
+    }
+  } catch (e) {
+    out.push("    ❌ FALHOU: " + e.message);
+  }
+
+  // Teste 3: buscar tudo
+  try {
+    out.push("\n[3] Buscar todos os registros...");
+    var registros = await dbSelectAll();
+    out.push("    Resultado: " + (registros ? registros.length : 0) + " registro(s)");
+    if (registros && registros.length > 0) {
+      out.push("    Amostra do primeiro: " + JSON.stringify(registros[0]).substring(0, 300));
+    }
+  } catch (e) {
+    out.push("    ❌ FALHOU: " + e.message);
+  }
+
+  var texto = out.join("\n");
+  console.log(texto);
+  alert(texto);
+}
+
+/* ============================================================
+   AUTENTICAÇÃO LOCAL
    ============================================================ */
 var USUARIOS_LOCAIS = {
   "kowalsky.atlantico@gmail.com": { senha: "Atlantico88@2026", role: "admin", nome: "Kowalsky" },
@@ -485,40 +524,29 @@ var USUARIOS_LOCAIS = {
 };
 
 /* ============================================================
-   2) ROTAS E DADOS INICIAIS
+   ROTAS E DADOS INICIAIS
    ============================================================ */
 var ROTAS = [
-  "138.MIC - Salvador X Praia do Forte",
-  "18A.MIC - Salvador X Imbassaí",
-  "138ROD - Calçada X Praia do Forte",
-  "415 - Calçada X Porto de Sauipe",
-  "415.MIC - Salvador X Porto de Sauipe",
-  "415E - Camaçari X Porto de Sauipe",
-  "625A2 - Salvador X Rio Real",
-  "624A - Salvador X Sítio do Conde",
-  "626 - Salvador X Itanhi",
-  "629 - Salvador X Subauma",
-  "802 - Salvador X S.F. do Conde",
-  "138 - Praia do Forte X Term. Aeroporto",
-  "857I - Arembepe X Term. Aeroporto",
-  "857A - Canto dos Passaros X Term. Aeroporto",
-  "048 - S.Sebastião X Term. Águas Claras",
-  "807 - Monte Gordo X Term. Aeroporto",
-  "000 - Conde X Calçada*"
+  "138.MIC - Salvador X Praia do Forte","18A.MIC - Salvador X Imbassaí","138ROD - Calçada X Praia do Forte",
+  "415 - Calçada X Porto de Sauipe","415.MIC - Salvador X Porto de Sauipe","415E - Camaçari X Porto de Sauipe",
+  "625A2 - Salvador X Rio Real","624A - Salvador X Sítio do Conde","626 - Salvador X Itanhi",
+  "629 - Salvador X Subauma","802 - Salvador X S.F. do Conde","138 - Praia do Forte X Term. Aeroporto",
+  "857I - Arembepe X Term. Aeroporto","857A - Canto dos Passaros X Term. Aeroporto",
+  "048 - S.Sebastião X Term. Águas Claras","807 - Monte Gordo X Term. Aeroporto","000 - Conde X Calçada*"
 ];
 
 var dadosIniciais = [
   {data:"2026-08-03", carro:"8824140", rota:"048 - S.Sebastião X Term. Águas Claras", classe:"Urbano", horaSaida:"06:00", horaOcorrencia:"07:15", motorista:"Lazaro", agente:"Não há", ocorrencia:"Sem maiores ocorrências", observacoes:"Viagem realizada dentro da normalidade."},
-  {data:"2026-08-03", carro:"882318", rota:"415 - Calçada X Porto de Sauipe", classe:"Executivo", horaSaida:"08:30", horaOcorrencia:"09:10", motorista:"Lazaro", agente:"Carlos Silva", ocorrencia:"Passagem não solicitada", observacoes:"Passageiro sinalizou em cima da hora, motorista seguiu viagem regulamentar."},
-  {data:"2026-08-07", carro:"882408", rota:"138.MIC - Salvador X Praia do Forte", classe:"Urbano", horaSaida:"", horaOcorrencia:"14:20", motorista:"Elmo", agente:"Não há", ocorrencia:"Sem maiores ocorrências", observacoes:"Horário de saída não registrado pelo agente."},
-  {data:"2026-09-10", carro:"882570", rota:"807 - Monte Gordo X Term. Aeroporto", classe:"Urbano", horaSaida:"10:15", horaOcorrencia:"11:05", motorista:"Elmo", agente:"Não há", ocorrencia:"Passou direto no ponto", observacoes:"Relato de passageiro de que o ônibus não parou no abrigo sinalizado."},
-  {data:"2026-09-11", carro:"882570", rota:"857I - Arembepe X Term. Aeroporto", classe:"Urbano", horaSaida:"14:00", horaOcorrencia:"15:30", motorista:"Elmo", agente:"Não há", ocorrencia:"Discussão com passageiro", observacoes:"Desentendimento verbal contornado com o auxílio do fiscal de linha."},
-  {data:"2026-10-07", carro:"882703", rota:"415E - Camaçari X Porto de Sauipe", classe:"Micro", horaSaida:"16:00", horaOcorrencia:"16:45", motorista:"Carlos", agente:"Não há", ocorrencia:"Passou direto no ponto", observacoes:"Nenhum detalhe adicional reportado pelo agente em campo."},
-  {data:"2026-10-09", carro:"882703", rota:"415E - Camaçari X Porto de Sauipe", classe:"Micro", horaSaida:"17:00", horaOcorrencia:"17:30", motorista:"Carlos", agente:"Não há", ocorrencia:"Passagem não solicitada", observacoes:"Passageiro reclamou do motorista."}
+  {data:"2026-08-03", carro:"882318", rota:"415 - Calçada X Porto de Sauipe", classe:"Executivo", horaSaida:"08:30", horaOcorrencia:"09:10", motorista:"Lazaro", agente:"Carlos Silva", ocorrencia:"Passagem não solicitada", observacoes:"Passageiro sinalizou em cima da hora."},
+  {data:"2026-08-07", carro:"882408", rota:"138.MIC - Salvador X Praia do Forte", classe:"Urbano", horaSaida:"", horaOcorrencia:"14:20", motorista:"Elmo", agente:"Não há", ocorrencia:"Sem maiores ocorrências", observacoes:"Horário de saída não registrado."},
+  {data:"2026-09-10", carro:"882570", rota:"807 - Monte Gordo X Term. Aeroporto", classe:"Urbano", horaSaida:"10:15", horaOcorrencia:"11:05", motorista:"Elmo", agente:"Não há", ocorrencia:"Passou direto no ponto", observacoes:"Relato de passageiro."},
+  {data:"2026-09-11", carro:"882570", rota:"857I - Arembepe X Term. Aeroporto", classe:"Urbano", horaSaida:"14:00", horaOcorrencia:"15:30", motorista:"Elmo", agente:"Não há", ocorrencia:"Discussão com passageiro", observacoes:"Desentendimento verbal."},
+  {data:"2026-10-07", carro:"882703", rota:"415E - Camaçari X Porto de Sauipe", classe:"Micro", horaSaida:"16:00", horaOcorrencia:"16:45", motorista:"Carlos", agente:"Não há", ocorrencia:"Passou direto no ponto", observacoes:"Sem detalhes adicionais."},
+  {data:"2026-10-09", carro:"882703", rota:"415E - Camaçari X Porto de Sauipe", classe:"Micro", horaSaida:"17:00", horaOcorrencia:"17:30", motorista:"Carlos", agente:"Não há", ocorrencia:"Passagem não solicitada", observacoes:"Passageiro reclamou."}
 ];
 
 /* ============================================================
-   3) HELPERS DE MAPEAMENTO
+   MAPEAMENTO
    ============================================================ */
 function dbParaApp(r) {
   return {
@@ -533,8 +561,7 @@ function appParaDb(d) {
     data: d.data, carro: d.carro, rota: d.rota, classe: d.classe,
     hora_saida: d.horaSaida || null, hora_ocorrencia: d.horaOcorrencia,
     motorista: d.motorista === "—" ? null : d.motorista,
-    agente: d.agente, ocorrencia: d.ocorrencia,
-    observacoes: d.observacoes || null
+    agente: d.agente, ocorrencia: d.ocorrencia, observacoes: d.observacoes || null
   };
 }
 
@@ -548,119 +575,93 @@ function mostrarLoader(show) {
 }
 
 /* ============================================================
-   3.1) BACKUP AUTOMÁTICO NO LOCALSTORAGE
+   BACKUP LOCAL
    ============================================================ */
 var BACKUP_PREFIX = 'frota_backup_';
 var BACKUP_MAX = 5;
 
 function backupLocal(motivo) {
   try {
-    if (!dados || !dados.length) {
-      console.warn("[Backup] Nada para salvar (dados vazios).");
-      return;
-    }
-    var payload = {
-      timestamp: new Date().toISOString(),
-      motivo: motivo || "manual",
-      registros: dados
-    };
+    if (!dados || !dados.length) return;
+    var payload = { timestamp: new Date().toISOString(), motivo: motivo || "manual", registros: dados };
     var key = BACKUP_PREFIX + Date.now();
     localStorage.setItem(key, JSON.stringify(payload));
-
     var keys = Object.keys(localStorage).filter(function(k) { return k.indexOf(BACKUP_PREFIX) === 0; }).sort();
-    while (keys.length > BACKUP_MAX) {
-      localStorage.removeItem(keys.shift());
-    }
+    while (keys.length > BACKUP_MAX) localStorage.removeItem(keys.shift());
     atualizarInfoBackup();
-    console.log("[Backup] Snapshot salvo em " + key + " (" + dados.length + " registros)");
-  } catch (e) {
-    console.warn("[Backup] Falhou:", e);
-  }
+  } catch (e) { console.warn("[Backup]", e); }
 }
-
 function listarBackupsLocais() {
   try {
     return Object.keys(localStorage)
       .filter(function(k) { return k.indexOf(BACKUP_PREFIX) === 0; })
-      .sort()
-      .reverse()
+      .sort().reverse()
       .map(function(k) {
         try {
           var obj = JSON.parse(localStorage.getItem(k));
           return { key: k, timestamp: obj.timestamp, motivo: obj.motivo, total: (obj.registros || []).length };
         } catch (e) { return null; }
-      })
-      .filter(Boolean);
+      }).filter(Boolean);
   } catch (e) { return []; }
 }
-
 function atualizarInfoBackup() {
   var el = document.getElementById('backupInfo');
   if (!el) return;
   var lista = listarBackupsLocais();
-  if (!lista.length) {
-    el.style.display = 'none';
-    return;
-  }
+  if (!lista.length) { el.style.display = 'none'; return; }
   var ultimo = lista[0];
   el.style.display = 'inline-block';
-  el.textContent = '💾 ' + lista.length + ' backup(s) local(is) — último: ' + ultimo.total + ' reg. (' + new Date(ultimo.timestamp).toLocaleString('pt-BR') + ')';
+  el.textContent = '💾 ' + lista.length + ' backup(s) — último: ' + ultimo.total + ' reg. (' + new Date(ultimo.timestamp).toLocaleString('pt-BR') + ')';
 }
-
 async function restaurarBackupLocal() {
   if (!isAdmin()) { alert("Apenas administradores podem restaurar backups."); return; }
-  if (!supabaseClient) { alert("Sem conexão com o banco de dados."); return; }
-
   var lista = listarBackupsLocais();
   if (!lista.length) {
-    alert("Nenhum backup local encontrado neste navegador.\n\nBackups são criados automaticamente antes de operações destrutivas e ao abrir o dashboard com dados.");
+    alert("Nenhum backup local encontrado neste navegador.\n\nBackups são criados automaticamente ao abrir o dashboard com dados.");
     return;
   }
-
   var opcoes = lista.map(function(b, i) {
-    return (i + 1) + ") " + new Date(b.timestamp).toLocaleString('pt-BR') + " — " + b.total + " registros (motivo: " + b.motivo + ")";
+    return (i + 1) + ") " + new Date(b.timestamp).toLocaleString('pt-BR') + " — " + b.total + " registros (" + b.motivo + ")";
   }).join("\n");
-  var escolha = prompt("Backups disponíveis:\n\n" + opcoes + "\n\nDigite o NÚMERO do backup que deseja REINSERIR no Supabase.\n⚠️ Isso APAGA todos os registros atuais antes de re-inserir.\n\nDigite 'CANCELAR' para sair.");
+  var escolha = prompt("Backups disponíveis:\n\n" + opcoes + "\n\nDigite o NÚMERO do backup que deseja REINSERIR.\n⚠️ Isso APAGA todos os registros atuais antes de re-inserir.\n\nDigite 'CANCELAR' para sair.");
   if (!escolha || escolha.toUpperCase() === 'CANCELAR') return;
-
   var idx = parseInt(escolha, 10) - 1;
   if (isNaN(idx) || idx < 0 || idx >= lista.length) { alert("Número inválido."); return; }
-
   var payload = JSON.parse(localStorage.getItem(lista[idx].key));
   var registros = payload.registros || [];
-  if (!registros.length) { alert("Este backup está vazio."); return; }
-
-  var confirma = prompt("⚠️ ATENÇÃO\n\nVocê vai APAGAR todos os registros atuais do Supabase e reinserir " + registros.length + " registros do backup de " + new Date(payload.timestamp).toLocaleString('pt-BR') + ".\n\nDigite exatamente: CONFIRMAR");
-  if (confirma !== 'CONFIRMAR') { alert('Operação cancelada.'); return; }
-
+  if (!registros.length) { alert("Backup vazio."); return; }
+  var confirma = prompt("⚠️ ATENÇÃO\n\nVou APAGAR todos os registros do Supabase e reinserir " + registros.length + " registros do backup.\n\nDigite exatamente: CONFIRMAR");
+  if (confirma !== 'CONFIRMAR') { alert('Cancelado.'); return; }
   mostrarLoader(true);
   try {
-    backupLocal("antes-de-restaurar-backup");
-
-    var delResp = await supabaseClient.from('registros').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    if (delResp.error) throw delResp.error;
-
-    var paraInserir = registros.map(function(d) {
-      var item = appParaDb(d);
-      delete item.id;
-      return item;
-    });
-    var insResp = await supabaseClient.from('registros').insert(paraInserir);
-    if (insResp.error) throw insResp.error;
-
+    backupLocal("antes-de-restaurar");
+    await dbDeleteAll();
+    var paraInserir = registros.map(function(d) { var it = appParaDb(d); delete it.id; return it; });
+    await dbInsertMany(paraInserir);
     await carregarDados();
     render();
-    alert("Backup restaurado com sucesso! " + registros.length + " registros reinseridos.");
+    alert("✅ Backup restaurado! " + registros.length + " registros reinseridos.");
   } catch (e) {
     console.error(e);
     alert("Erro ao restaurar: " + (e.message || e));
-  } finally {
-    mostrarLoader(false);
-  }
+  } finally { mostrarLoader(false); }
+}
+
+function baixarJSON() {
+  try {
+    if (!dados || !dados.length) { alert("Nenhum dado para baixar."); return; }
+    var blob = new Blob([JSON.stringify(dados, null, 2)], { type: 'application/json' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = 'frota-atlantico-' + new Date().toISOString().split('T')[0] + '.json';
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (e) { alert("Erro ao baixar: " + e.message); }
 }
 
 /* ============================================================
-   4) AUTH
+   AUTH
    ============================================================ */
 async function fazerLogin(event) {
   if (event && event.preventDefault) event.preventDefault();
@@ -668,12 +669,10 @@ async function fazerLogin(event) {
   var senhaEl = document.getElementById('loginSenha');
   var erroEl = document.getElementById('loginErro');
   if (!emailEl || !senhaEl || !erroEl) return;
-
   var email = emailEl.value.trim();
   var senha = senhaEl.value;
   erroEl.style.display = 'none';
   mostrarLoader(true);
-
   try {
     var usuario = USUARIOS_LOCAIS[email];
     if (usuario && usuario.senha === senha) {
@@ -686,17 +685,15 @@ async function fazerLogin(event) {
       mostrarLoader(false);
     }
   } catch (e) {
-    erroEl.textContent = "Erro ao efetuar login: " + (e.message || e);
+    erroEl.textContent = "Erro: " + (e.message || e);
     erroEl.style.display = 'block';
     mostrarLoader(false);
   }
 }
-
 async function fazerLogout() {
   try { localStorage.removeItem('frota_auth_user'); } catch (e) {}
   location.reload();
 }
-
 function carregarPerfilLocal() {
   try {
     var saved = localStorage.getItem('frota_auth_user');
@@ -704,7 +701,6 @@ function carregarPerfilLocal() {
   } catch (e) {}
   return false;
 }
-
 function aplicarPermissoesUI() {
   var admin = isAdmin();
   var badge = document.getElementById('userBadge');
@@ -712,46 +708,38 @@ function aplicarPermissoesUI() {
     badge.style.display = 'block';
     badge.textContent = (admin ? '🛡️ Admin' : '👤 Comum') + ' — ' + ((perfilUsuario && (perfilUsuario.nome || perfilUsuario.email)) || '');
   }
-  var btnReset = document.getElementById('btnResetarPadrao');
-  if (btnReset) btnReset.style.display = admin ? '' : 'none';
-  var btnSemear = document.getElementById('btnSemear');
-  if (btnSemear) btnSemear.style.display = admin ? '' : 'none';
-  var btnRestore = document.getElementById('btnRestaurarBackup');
-  if (btnRestore) btnRestore.style.display = admin ? '' : 'none';
+  ['btnResetarPadrao','btnSemear','btnRestaurarBackup'].forEach(function(id){
+    var el = document.getElementById(id);
+    if (el) el.style.display = admin ? '' : 'none';
+  });
   var tabCadastro = document.getElementById('tabBtnCadastro');
   if (tabCadastro) tabCadastro.style.display = admin ? '' : 'none';
 }
 
 /* ============================================================
-   5) DADOS
+   DADOS
    ============================================================ */
 async function carregarDados() {
-  if (!supabaseClient) { dados = []; return; }
   mostrarLoader(true);
   try {
-    var resp = await supabaseClient.from('registros').select('*').order('data', { ascending: false }).order('criado_em', { ascending: false });
-    if (resp && resp.error) {
-      console.error("[Dados]", resp.error);
-      dados = [];
-    } else {
-      dados = ((resp && resp.data) || []).map(dbParaApp);
-      if (dados.length > 0) backupLocal("auto-carregamento");
-    }
+    var registros = await dbSelectAll();
+    dados = (registros || []).map(dbParaApp);
+    if (dados.length > 0) backupLocal("auto-carregamento");
+    console.log("[Dados] " + dados.length + " registros carregados.");
   } catch (e) {
-    console.error("[Dados] Exceção:", e);
+    console.error("[Dados] Erro:", e);
     dados = [];
+    setTimeout(function() {
+      alert("Erro ao carregar dados do banco:\n\n" + e.message + "\n\nClique em '🔍 Testar conexão' para diagnosticar.");
+    }, 200);
   } finally {
     mostrarLoader(false);
   }
 }
-
-async function recarregarDoBanco() {
-  await carregarDados();
-  render();
-}
+async function recarregarDoBanco() { await carregarDados(); render(); }
 
 /* ============================================================
-   6) NAVEGAÇÃO DE ABAS
+   NAVEGAÇÃO
    ============================================================ */
 function mudarAba(abaId) {
   if (abaId === 'cadastro' && !isAdmin()) { alert("Acesso restrito a administradores."); return; }
@@ -764,13 +752,12 @@ function mudarAba(abaId) {
   if (botoes[map[abaId]]) botoes[map[abaId]].classList.add('active');
   var tab = document.getElementById('tab-' + abaId);
   if (tab) tab.classList.add('active');
-
   if (abaId === 'dashboard') render();
   else if (abaId === 'cadastro') {
     if (!document.getElementById('editandoId').value) {
       document.getElementById('novoData').value = new Date().toISOString().split('T')[0];
       document.getElementById('tituloFormulario').textContent = "Cadastrar Novo Registro na Frota";
-      document.getElementById('subtituloFormulario').textContent = "Preencha os campos abaixo com os dados operacionais, horários e observações.";
+      document.getElementById('subtituloFormulario').textContent = "Preencha os campos abaixo.";
       document.getElementById('btnSalvar').textContent = "Salvar e Enviar para o Dashboard";
       document.getElementById('btnCancelarEdicao').style.display = "none";
       document.getElementById('msgEdicao').style.display = "none";
@@ -788,7 +775,7 @@ function mudarAba(abaId) {
 }
 
 /* ============================================================
-   7) AGENTE AUTOMÁTICO
+   AJUSTES DE CAMPOS
    ============================================================ */
 function ajustarAgentePorClasse() {
   var classeEl = document.getElementById('novoClasse');
@@ -799,64 +786,35 @@ function ajustarAgentePorClasse() {
     campoAgente.value = 'Não há';
     campoAgente.disabled = true;
     campoAgente.required = false;
-    campoAgente.placeholder = 'Preenchido automaticamente para ' + classe;
   } else {
     campoAgente.disabled = false;
     campoAgente.required = true;
-    campoAgente.placeholder = 'Ex: Carlos Silva';
     if (campoAgente.value === 'Não há') campoAgente.value = '';
   }
 }
-
-/* ============================================================
-   7.1) OCORRÊNCIA PERSONALIZADA (OUTRA)
-   ============================================================ */
 function ajustarOcorrenciaOutra() {
   var select = document.getElementById('novoOcorrencia');
   var grupo = document.getElementById('grupoOcorrenciaOutra');
   var campo = document.getElementById('novoOcorrenciaOutra');
   if (!select || !grupo || !campo) return;
-
-  if (select.value === '__OUTRA__') {
-    grupo.classList.add('ativo');
-    campo.required = true;
-  } else {
-    grupo.classList.remove('ativo');
-    campo.required = false;
-    campo.value = '';
-  }
+  if (select.value === '__OUTRA__') { grupo.classList.add('ativo'); campo.required = true; }
+  else { grupo.classList.remove('ativo'); campo.required = false; campo.value = ''; }
 }
-
-/* ============================================================
-   7.2) ROTA PERSONALIZADA (OUTRA)
-   ============================================================ */
 function ajustarRotaOutra() {
   var select = document.getElementById('novoRota');
   var grupo = document.getElementById('grupoRotaOutra');
   var campo = document.getElementById('novoRotaOutra');
   if (!select || !grupo || !campo) return;
-
-  if (select.value === '__OUTRA_ROTA__') {
-    grupo.classList.add('ativo');
-    campo.required = true;
-  } else {
-    grupo.classList.remove('ativo');
-    campo.required = false;
-    campo.value = '';
-  }
+  if (select.value === '__OUTRA_ROTA__') { grupo.classList.add('ativo'); campo.required = true; }
+  else { grupo.classList.remove('ativo'); campo.required = false; campo.value = ''; }
 }
 
 /* ============================================================
-   8) SALVAR / EDITAR / EXCLUIR (somente admin)
+   SALVAR / EDITAR / EXCLUIR
    ============================================================ */
 async function salvarNovoRegistro(event) {
   if (event && event.preventDefault) event.preventDefault();
-  if (!isAdmin()) { alert("Apenas administradores podem cadastrar/editar registros."); return; }
-
-  if (!supabaseClient) {
-    alert("Não foi possível conectar ao banco de dados. Verifique a conexão e recarregue a página.");
-    return;
-  }
+  if (!isAdmin()) { alert("Apenas administradores."); return; }
 
   var editandoId = document.getElementById('editandoId').value;
   var classeSelecionada = document.getElementById('novoClasse').value;
@@ -869,30 +827,28 @@ async function salvarNovoRegistro(event) {
   var rotaFinal = selectRota.value;
   if (rotaFinal === '__OUTRA_ROTA__') {
     var outraRota = document.getElementById('novoRotaOutra').value.trim();
-    if (!outraRota) { alert('Digite a descrição da outra rota.'); return; }
+    if (!outraRota) { alert('Digite a outra rota.'); return; }
     rotaFinal = outraRota;
   }
-  if (!rotaFinal) { alert('Selecione uma rota válida.'); return; }
+  if (!rotaFinal) { alert('Selecione uma rota.'); return; }
 
-  var selectOcorrencia = document.getElementById('novoOcorrencia');
-  var ocorrenciaFinal = selectOcorrencia.value;
-  if (ocorrenciaFinal === '__OUTRA__') {
+  var selectOco = document.getElementById('novoOcorrencia');
+  var ocoFinal = selectOco.value;
+  if (ocoFinal === '__OUTRA__') {
     var outraOco = document.getElementById('novoOcorrenciaOutra').value.trim();
-    if (!outraOco) { alert('Digite a descrição da outra ocorrência.'); return; }
-    ocorrenciaFinal = outraOco;
+    if (!outraOco) { alert('Digite a outra ocorrência.'); return; }
+    ocoFinal = outraOco;
   }
-  if (!ocorrenciaFinal) { alert('Selecione o tipo de ocorrência.'); return; }
+  if (!ocoFinal) { alert('Selecione a ocorrência.'); return; }
 
   var item = {
     data: document.getElementById('novoData').value,
     carro: document.getElementById('novoCarro').value.trim(),
-    rota: rotaFinal,
-    classe: classeSelecionada,
+    rota: rotaFinal, classe: classeSelecionada,
     horaSaida: document.getElementById('novoHoraSaida').value || "",
     horaOcorrencia: document.getElementById('novoHoraOcorrencia').value,
     motorista: document.getElementById('novoMotorista').value.trim() || "—",
-    agente: agenteFinal,
-    ocorrencia: ocorrenciaFinal,
+    agente: agenteFinal, ocorrencia: ocoFinal,
     observacoes: document.getElementById('novoObservacoes').value.trim()
   };
 
@@ -903,13 +859,11 @@ async function salvarNovoRegistro(event) {
 
   try {
     if (editandoId) {
-      var respUpd = await supabaseClient.from('registros').update(appParaDb(item)).eq('id', editandoId);
-      if (respUpd.error) throw respUpd.error;
+      await dbUpdate(editandoId, appParaDb(item));
       document.getElementById('msgEdicao').style.display = 'block';
       setTimeout(function() { document.getElementById('msgEdicao').style.display = 'none'; }, 2500);
     } else {
-      var respIns = await supabaseClient.from('registros').insert([appParaDb(item)]);
-      if (respIns.error) throw respIns.error;
+      await dbInsert(appParaDb(item));
       document.getElementById('msgSucesso').style.display = 'block';
       setTimeout(function() { document.getElementById('msgSucesso').style.display = 'none'; }, 3500);
     }
@@ -927,37 +881,28 @@ async function salvarNovoRegistro(event) {
 }
 
 function limparFormulario() {
+  ['novoCarro','novoRota','novoRotaOutra','novoHoraSaida','novoHoraOcorrencia','novoMotorista','novoAgente','novoOcorrencia','novoOcorrenciaOutra','novoObservacoes'].forEach(function(id){
+    var el = document.getElementById(id);
+    if (el) el.value = '';
+  });
   document.getElementById('editandoId').value = '';
-  document.getElementById('novoCarro').value = '';
-  document.getElementById('novoRota').value = '';
-  document.getElementById('novoRotaOutra').value = '';
-  document.getElementById('novoHoraSaida').value = '';
-  document.getElementById('novoHoraOcorrencia').value = '';
-  document.getElementById('novoMotorista').value = '';
-  document.getElementById('novoAgente').value = '';
-  document.getElementById('novoOcorrencia').value = '';
-  document.getElementById('novoOcorrenciaOutra').value = '';
-  document.getElementById('novoObservacoes').value = '';
   document.getElementById('novoData').value = new Date().toISOString().split('T')[0];
   document.getElementById('novoClasse').value = 'Executivo';
   ajustarAgentePorClasse();
   ajustarOcorrenciaOutra();
   ajustarRotaOutra();
   document.getElementById('tituloFormulario').textContent = "Cadastrar Novo Registro na Frota";
-  document.getElementById('subtituloFormulario').textContent = "Preencha os campos abaixo com os dados operacionais, horários e observações.";
+  document.getElementById('subtituloFormulario').textContent = "Preencha os campos abaixo.";
   document.getElementById('btnSalvar').textContent = "Salvar e Enviar para o Dashboard";
   document.getElementById('btnCancelarEdicao').style.display = "none";
   document.getElementById('msgEdicao').style.display = "none";
 }
 
 function editarRegistro(id) {
-  if (!isAdmin()) { alert("Apenas administradores podem editar registros."); return; }
-
+  if (!isAdmin()) { alert("Apenas administradores."); return; }
   var reg = null;
-  for (var i = 0; i < dados.length; i++) {
-    if (dados[i].id === id) { reg = dados[i]; break; }
-  }
-  if (!reg) { alert("Registro não encontrado. Recarregue a página."); return; }
+  for (var i = 0; i < dados.length; i++) if (dados[i].id === id) { reg = dados[i]; break; }
+  if (!reg) { alert("Registro não encontrado."); return; }
 
   document.getElementById('editandoId').value = id;
   document.getElementById('novoData').value = reg.data;
@@ -966,19 +911,10 @@ function editarRegistro(id) {
   var selectRota = document.getElementById('novoRota');
   var campoRotaOutra = document.getElementById('novoRotaOutra');
   var existeRota = false;
-  for (var j = 0; j < selectRota.options.length; j++) {
-    if (selectRota.options[j].value === reg.rota) { existeRota = true; break; }
-  }
-  if (existeRota) {
-    selectRota.value = reg.rota;
-    campoRotaOutra.value = '';
-  } else if (reg.rota) {
-    selectRota.value = '__OUTRA_ROTA__';
-    campoRotaOutra.value = reg.rota;
-  } else {
-    selectRota.value = '';
-    campoRotaOutra.value = '';
-  }
+  for (var j = 0; j < selectRota.options.length; j++) if (selectRota.options[j].value === reg.rota) { existeRota = true; break; }
+  if (existeRota) { selectRota.value = reg.rota; campoRotaOutra.value = ''; }
+  else if (reg.rota) { selectRota.value = '__OUTRA_ROTA__'; campoRotaOutra.value = reg.rota; }
+  else { selectRota.value = ''; campoRotaOutra.value = ''; }
   ajustarRotaOutra();
 
   document.getElementById('novoClasse').value = reg.classe;
@@ -987,29 +923,19 @@ function editarRegistro(id) {
   document.getElementById('novoMotorista').value = reg.motorista === "—" ? "" : reg.motorista;
   document.getElementById('novoAgente').value = reg.agente;
 
-  var selectOcorrencia = document.getElementById('novoOcorrencia');
+  var selectOco = document.getElementById('novoOcorrencia');
   var campoOcoOutra = document.getElementById('novoOcorrenciaOutra');
-  var existeOcorrencia = false;
-  for (var k = 0; k < selectOcorrencia.options.length; k++) {
-    if (selectOcorrencia.options[k].value === reg.ocorrencia) { existeOcorrencia = true; break; }
-  }
-  if (existeOcorrencia) {
-    selectOcorrencia.value = reg.ocorrencia;
-    campoOcoOutra.value = '';
-  } else if (reg.ocorrencia) {
-    selectOcorrencia.value = '__OUTRA__';
-    campoOcoOutra.value = reg.ocorrencia;
-  } else {
-    selectOcorrencia.value = '';
-    campoOcoOutra.value = '';
-  }
+  var existeOco = false;
+  for (var k = 0; k < selectOco.options.length; k++) if (selectOco.options[k].value === reg.ocorrencia) { existeOco = true; break; }
+  if (existeOco) { selectOco.value = reg.ocorrencia; campoOcoOutra.value = ''; }
+  else if (reg.ocorrencia) { selectOco.value = '__OUTRA__'; campoOcoOutra.value = reg.ocorrencia; }
+  else { selectOco.value = ''; campoOcoOutra.value = ''; }
   ajustarOcorrenciaOutra();
 
   document.getElementById('novoObservacoes').value = reg.observacoes || '';
   ajustarAgentePorClasse();
-
   document.getElementById('tituloFormulario').textContent = "Editar Registro Existente";
-  document.getElementById('subtituloFormulario').textContent = "Altere os campos abaixo e salve para atualizar o registro selecionado.";
+  document.getElementById('subtituloFormulario').textContent = "Altere os campos e clique em 'Salvar Alterações'.";
   document.getElementById('btnSalvar').textContent = "Salvar Alterações";
   document.getElementById('btnCancelarEdicao').style.display = "inline-block";
   document.getElementById('msgEdicao').style.display = "block";
@@ -1019,104 +945,70 @@ function editarRegistro(id) {
 function cancelarEdicao() { limparFormulario(); mudarAba('dashboard'); }
 
 async function excluirRegistro(id) {
-  if (!isAdmin()) { alert("Apenas administradores podem excluir registros."); return; }
-  if (!supabaseClient) { alert("Sem conexão com o banco de dados."); return; }
-  if (!confirm("Tem certeza que deseja excluir este registro? Esta ação não pode ser desfeita.")) return;
+  if (!isAdmin()) { alert("Apenas administradores."); return; }
+  if (!confirm("Excluir este registro? Ação irreversível.")) return;
   mostrarLoader(true);
   try {
-    backupLocal("antes-de-excluir-registro");
-    var resp = await supabaseClient.from('registros').delete().eq('id', id);
-    if (resp.error) throw resp.error;
+    backupLocal("antes-de-excluir");
+    await dbDelete(id);
     await carregarDados();
     render();
   } catch (e) {
     console.error(e);
     alert("Erro ao excluir: " + (e.message || e));
-  } finally {
-    mostrarLoader(false);
-  }
+  } finally { mostrarLoader(false); }
 }
 
 async function resetarDadosPadrao() {
-  if (!isAdmin()) { alert("Apenas administradores podem restaurar os dados padrão."); return; }
-  if (!supabaseClient) { alert("Sem conexão com o banco de dados."); return; }
-
-  var confirma = prompt("⚠️ ATENÇÃO\n\nIsso APAGARÁ TODOS os registros do banco e reinserirá os dados iniciais de exemplo.\n\nDigite exatamente: APAGAR TUDO");
-  if (confirma !== 'APAGAR TUDO') { alert('Operação cancelada.'); return; }
-
+  if (!isAdmin()) { alert("Apenas administradores."); return; }
+  var confirma = prompt("⚠️ ATENÇÃO\n\nIsso APAGARÁ TODOS os registros do banco.\n\nDigite exatamente: APAGAR TUDO");
+  if (confirma !== 'APAGAR TUDO') { alert('Cancelado.'); return; }
   mostrarLoader(true);
   try {
-    backupLocal("antes-de-resetar-dados");
-
-    var delResp = await supabaseClient.from('registros').delete().neq('id', '00000000-0000-0000-0000-000000000000');
-    if (delResp.error) throw delResp.error;
-
-    if (dadosIniciais.length) {
-      var insResp = await supabaseClient.from('registros').insert(dadosIniciais.map(appParaDb));
-      if (insResp.error) throw insResp.error;
-    }
+    backupLocal("antes-de-resetar");
+    await dbDeleteAll();
+    await dbInsertMany(dadosIniciais.map(appParaDb));
     await carregarDados();
     render();
-    alert("Dados restaurados com sucesso!");
+    alert("✅ Dados restaurados!");
   } catch (err) {
     console.error(err);
-    alert("Erro: " + (err.message || err) + "\n\nSe o erro persistir, use 'Restaurar backup local'.");
-  } finally {
-    mostrarLoader(false);
-  }
+    alert("Erro: " + (err.message || err) + "\n\nTente 'Restaurar backup local'.");
+  } finally { mostrarLoader(false); }
 }
 
 async function semearDadosIniciais() {
-  if (!isAdmin()) { alert("Apenas administradores podem semear dados."); return; }
-  if (!supabaseClient) { alert("Sem conexão com o banco de dados."); return; }
-
+  if (!isAdmin()) { alert("Apenas administradores."); return; }
   mostrarLoader(true);
   try {
-    var resp = await supabaseClient.from('registros').select('*', { count: 'exact', head: true });
-    if (resp.error) throw resp.error;
-
-    if (resp.count > 0) {
-      alert("A tabela 'registros' já contém " + resp.count + " registro(s). A semeadura só funciona quando a tabela está vazia para evitar duplicatas.");
+    var count = await dbCount();
+    if (count > 0) {
+      alert("A tabela já tem " + count + " registro(s). A semeadura só funciona com a tabela vazia.");
       return;
     }
-
-    var insResp = await supabaseClient.from('registros').insert(dadosIniciais.map(appParaDb));
-    if (insResp.error) throw insResp.error;
-
+    await dbInsertMany(dadosIniciais.map(appParaDb));
     await carregarDados();
     render();
-    alert("Dados iniciais semeados com sucesso!");
+    alert("✅ Dados iniciais semeados!");
   } catch (err) {
     console.error(err);
-    alert("Erro ao semear dados: " + (err.message || err));
-  } finally {
-    mostrarLoader(false);
-  }
+    alert("Erro: " + (err.message || err));
+  } finally { mostrarLoader(false); }
 }
 
 /* ============================================================
-   9) CLASSIFICAÇÃO E CONTAGEM
+   CLASSIFICAÇÃO
    ============================================================ */
 function classificarOcorrencia(o) {
   if (!o) return "neutral";
   var txt = String(o);
-
   if (txt === "Sem maiores ocorrências" || txt.indexOf("Sem ocorr") !== -1) return "ok";
-
-  if (txt === "Passagem não solicitada" ||
-      txt === "Veículo quebrado" ||
-      txt === "Sem máquina ou máquina com defeito") return "bad";
-
-  if (txt === "Atraso na saída do terminal" ||
-      txt === "Horário não consta no aplicativo" ||
-      txt === "Atraso na viagem" ||
-      txt === "Passou direto no ponto" ||
-      txt === "Reajuste de passagem" ||
-      txt === "Passagem solicitada") return "warn";
-
+  if (txt === "Passagem não solicitada" || txt === "Veículo quebrado" || txt === "Sem máquina ou máquina com defeito") return "bad";
+  if (txt === "Atraso na saída do terminal" || txt === "Horário não consta no aplicativo" ||
+      txt === "Atraso na viagem" || txt === "Passou direto no ponto" ||
+      txt === "Reajuste de passagem" || txt === "Passagem solicitada") return "warn";
   if (txt.indexOf("Passagem não solicitada") !== -1) return "bad";
   if (txt.indexOf("Passou direto") !== -1 || txt.indexOf("Discussão") !== -1) return "warn";
-
   return "neutral";
 }
 function contar(arr, campo) {
@@ -1147,17 +1039,15 @@ function renderBars(containerId, entries, colorMap) {
 }
 
 /* ============================================================
-   10) GRÁFICOS CUSTOMIZADOS
+   GRÁFICOS
    ============================================================ */
 var PALETA = ["#38bdf8", "#22c55e", "#f59e0b", "#ef4444", "#a78bfa", "#10b981", "#f472b6", "#14b8a6", "#eab308", "#6366f1", "#f97316", "#06b6d4"];
-
 function corClasse(nome) {
   if (nome === "Executivo") return "#38bdf8";
-  if (nome === "Urbano")    return "#a78bfa";
-  if (nome === "Micro")     return "#f59e0b";
+  if (nome === "Urbano") return "#a78bfa";
+  if (nome === "Micro") return "#f59e0b";
   return "#64748b";
 }
-
 function corPara(nome, param, i) {
   if (param === 'ocorrencia') {
     var c = classificarOcorrencia(nome);
@@ -1166,16 +1056,14 @@ function corPara(nome, param, i) {
   if (param === 'classe') return corClasse(nome);
   return PALETA[i % PALETA.length];
 }
-
 function gerarGraficoCustomizado() {
   var tipoEl = document.getElementById("tipoGrafico");
   var paramSelect = document.getElementById("parametroGrafico");
   if (!tipoEl || !paramSelect) return;
   var tipo = tipoEl.value;
-
   if (tipo === 'motoristaOcorrencia') {
     paramSelect.disabled = true;
-    document.getElementById("tituloGraficoCustomizado").textContent = "Gráfico: Ocorrências por Motorista (Detalhado)";
+    document.getElementById("tituloGraficoCustomizado").textContent = "Gráfico: Ocorrências por Motorista";
     desenharGraficoMotoristaOcorrencia();
     return;
   } else {
@@ -1183,42 +1071,32 @@ function gerarGraficoCustomizado() {
     var detalhe = document.getElementById("detalheMotoristaOcorrencia");
     if (detalhe) detalhe.style.display = "none";
   }
-
   var param = paramSelect.value;
   var nomeParametro = paramSelect.options[paramSelect.selectedIndex].text;
-  document.getElementById("tituloGraficoCustomizado").textContent =
-    "Gráfico: " + nomeParametro + " — " + tipoEl.selectedOptions[0].text;
-
+  document.getElementById("tituloGraficoCustomizado").textContent = "Gráfico: " + nomeParametro + " — " + tipoEl.selectedOptions[0].text;
   var dadosFiltrados = dados;
   if (param === 'motorista') dadosFiltrados = dados.filter(function(d) { return d.motorista !== "—"; });
   if (param === 'agente') dadosFiltrados = dados.filter(function(d) { return d.agente && d.agente !== "Não há"; });
-
   var contagem = contar(dadosFiltrados, param);
   var canvas = document.getElementById('canvasCustom');
   var ctx = canvas.getContext('2d');
   var tipoRetrato = (tipo === 'pizza' || tipo === 'rosca');
   canvas.width = 900;
   canvas.height = tipoRetrato ? 520 : Math.max(360, 60 + contagem.length * 38);
-
   var legenda = document.getElementById('legendaCustom');
   legenda.innerHTML = "";
-
   if (!contagem.length) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#94a3b8";
-    ctx.font = "16px Segoe UI, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("Sem dados disponíveis para o critério selecionado.", canvas.width / 2, canvas.height / 2);
+    ctx.fillStyle = "#94a3b8"; ctx.font = "16px Segoe UI, sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("Sem dados disponíveis.", canvas.width / 2, canvas.height / 2);
     return;
   }
-
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   if (tipo === 'barras') desenharBarrasHorizontais(ctx, canvas, contagem, param);
   else if (tipo === 'colunas') desenharColunasVerticais(ctx, canvas, contagem, param);
   else if (tipo === 'pizza') desenharPizza(ctx, canvas, contagem, param, legenda);
   else if (tipo === 'rosca') desenharRosca(ctx, canvas, contagem, param, legenda);
 }
-
 function desenharGraficoMotoristaOcorrencia() {
   var canvas = document.getElementById('canvasCustom');
   var ctx = canvas.getContext('2d');
@@ -1226,7 +1104,6 @@ function desenharGraficoMotoristaOcorrencia() {
   legenda.innerHTML = "";
   var dadosDetalhe = document.getElementById('detalheMotoristaOcorrencia');
   var base = dados.filter(function(d) { return d.motorista && d.motorista !== "—"; });
-
   if (!base.length) {
     canvas.width = 900; canvas.height = 300;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -1235,7 +1112,6 @@ function desenharGraficoMotoristaOcorrencia() {
     dadosDetalhe.style.display = "none";
     return;
   }
-
   var estrutura = {}, ocorrenciasSet = {};
   for (var i = 0; i < base.length; i++) {
     var mot = base[i].motorista, oco = base[i].ocorrencia || "—";
@@ -1250,7 +1126,6 @@ function desenharGraficoMotoristaOcorrencia() {
     corOcorrencia[o] = corPara(o, 'ocorrencia', k);
     if (corOcorrencia[o] === "#64748b") corOcorrencia[o] = PALETA[k % PALETA.length];
   }
-
   var motoristas = [];
   for (var m in estrutura) if (estrutura.hasOwnProperty(m)) {
     var total = 0;
@@ -1258,30 +1133,23 @@ function desenharGraficoMotoristaOcorrencia() {
     motoristas.push({ nome: m, total: total, detalhe: estrutura[m] });
   }
   motoristas.sort(function(a, b) { return b.total - a.total; });
-
   var maxTotal = 1;
   for (var x = 0; x < motoristas.length; x++) if (motoristas[x].total > maxTotal) maxTotal = motoristas[x].total;
-
   var left = 220, right = 70, top = 40, rowH = 50;
   canvas.width = 900;
   canvas.height = Math.max(300, top + motoristas.length * rowH + 40);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   var chartW = canvas.width - left - right;
   ctx.font = "13px Segoe UI, sans-serif"; ctx.textBaseline = "middle";
-
   for (var idx = 0; idx < motoristas.length; idx++) {
     var mAtual = motoristas[idx], y = top + idx * rowH;
     ctx.fillStyle = "#94a3b8"; ctx.textAlign = "right";
     var labelMot = mAtual.nome.length > 22 ? mAtual.nome.substring(0, 20) + "..." : mAtual.nome;
     ctx.fillText(labelMot, left - 12, y + rowH / 2);
-
-    ctx.fillStyle = "#1a2333";
-    roundRect(ctx, left, y + 12, chartW, rowH - 24, 5); ctx.fill();
-
+    ctx.fillStyle = "#1a2333"; roundRect(ctx, left, y + 12, chartW, rowH - 24, 5); ctx.fill();
     var acumulado = 0, segmentos = [];
     for (var oc2 in mAtual.detalhe) if (mAtual.detalhe.hasOwnProperty(oc2)) segmentos.push([oc2, mAtual.detalhe[oc2]]);
     segmentos.sort(function(a, b) { return b[1] - a[1]; });
-
     for (var s = 0; s < segmentos.length; s++) {
       var ocoNome = segmentos[s][0], qtd = segmentos[s][1];
       var w = (qtd / maxTotal) * chartW, xPos = left + acumulado;
@@ -1297,12 +1165,9 @@ function desenharGraficoMotoristaOcorrencia() {
     ctx.fillText(mAtual.total, left + acumulado + 8, y + rowH / 2);
     ctx.font = "13px Segoe UI, sans-serif";
   }
-
-  for (var li = 0; li < listaOcorrencias.length; li++)
-    adicionarLegenda(legenda, listaOcorrencias[li], null, corOcorrencia[listaOcorrencias[li]]);
-
-  var html = '<h3>Detalhamento — Motorista x Ocorrência x Quantidade</h3>';
-  html += '<table><thead><tr><th>Motorista</th><th>Descrição da Ocorrência</th><th>Vezes</th><th>Total do Motorista</th></tr></thead><tbody>';
+  for (var li = 0; li < listaOcorrencias.length; li++) adicionarLegenda(legenda, listaOcorrencias[li], null, corOcorrencia[listaOcorrencias[li]]);
+  var html = '<h3>Detalhamento — Motorista x Ocorrência</h3>';
+  html += '<table><thead><tr><th>Motorista</th><th>Ocorrência</th><th>Vezes</th><th>Total</th></tr></thead><tbody>';
   var totalGeral = 0;
   for (var mi = 0; mi < motoristas.length; mi++) {
     var mo = motoristas[mi], segs = [];
@@ -1311,19 +1176,16 @@ function desenharGraficoMotoristaOcorrencia() {
     for (var si = 0; si < segs.length; si++) {
       totalGeral += segs[si][1];
       var cor = corOcorrencia[segs[si][0]], isFirst = (si === 0);
-      html += '<tr>' +
-        '<td>' + (isFirst ? '<strong>' + mo.nome + '</strong>' : '') + '</td>' +
+      html += '<tr><td>' + (isFirst ? '<strong>' + mo.nome + '</strong>' : '') + '</td>' +
         '<td><span class="cor-dot" style="background:' + cor + '"></span>' + segs[si][0] + '</td>' +
         '<td><span class="total-badge">' + segs[si][1] + '</span></td>' +
-        '<td>' + (isFirst ? '<strong style="color:var(--accent)">' + mo.total + '</strong>' : '') + '</td>' +
-        '</tr>';
+        '<td>' + (isFirst ? '<strong style="color:var(--accent)">' + mo.total + '</strong>' : '') + '</td></tr>';
     }
   }
-  html += '</tbody></table><p style="margin-top:10px;font-size:.8rem;color:var(--muted);text-align:right;">Total geral: <strong style="color:var(--accent)">' + totalGeral + '</strong></p>';
+  html += '</tbody></table><p style="margin-top:10px;font-size:.8rem;color:var(--muted);text-align:right;">Total: <strong>' + totalGeral + '</strong></p>';
   dadosDetalhe.innerHTML = html;
   dadosDetalhe.style.display = "block";
 }
-
 function desenharBarrasHorizontais(ctx, canvas, entries, param) {
   var max = Math.max.apply(null, entries.map(function(e) { return e[1]; }));
   var left = 220, right = 60, top = 30, rowH = 34;
@@ -1334,8 +1196,7 @@ function desenharBarrasHorizontais(ctx, canvas, entries, param) {
     ctx.fillStyle = "#94a3b8"; ctx.textAlign = "right";
     var label = nome.length > 32 ? nome.substring(0, 30) + "..." : nome;
     ctx.fillText(label, left - 12, y + rowH / 2 - 6);
-    ctx.fillStyle = "#243449";
-    roundRect(ctx, left, y + 4, barW, rowH - 14, 5); ctx.fill();
+    ctx.fillStyle = "#243449"; roundRect(ctx, left, y + 4, barW, rowH - 14, 5); ctx.fill();
     ctx.fillStyle = corPara(nome, param, i);
     var wFill = Math.max(4, (qtd / max) * barW);
     roundRect(ctx, left, y + 4, wFill, rowH - 14, 5); ctx.fill();
@@ -1344,17 +1205,14 @@ function desenharBarrasHorizontais(ctx, canvas, entries, param) {
     ctx.font = "13px Segoe UI, sans-serif";
   }
 }
-
 function desenharColunasVerticais(ctx, canvas, entries, param) {
   var max = Math.max.apply(null, entries.map(function(e) { return e[1]; }));
   var left = 60, right = 30, top = 30, bottom = 110;
   var chartW = canvas.width - left - right, chartH = canvas.height - top - bottom;
   var n = entries.length, slot = chartW / n, barW = Math.min(70, slot * 0.65);
-
   ctx.strokeStyle = "#334155"; ctx.lineWidth = 1;
   ctx.beginPath(); ctx.moveTo(left, top); ctx.lineTo(left, top + chartH); ctx.lineTo(left + chartW, top + chartH); ctx.stroke();
   ctx.font = "12px Segoe UI, sans-serif"; ctx.textAlign = "center";
-
   for (var i = 0; i < entries.length; i++) {
     var nome = entries[i][0], qtd = entries[i][1];
     var x = left + i * slot + (slot - barW) / 2;
@@ -1366,11 +1224,9 @@ function desenharColunasVerticais(ctx, canvas, entries, param) {
     ctx.save(); ctx.translate(x + barW / 2, top + chartH + 8); ctx.rotate(-Math.PI / 4);
     ctx.textAlign = "right"; ctx.fillStyle = "#94a3b8"; ctx.font = "11px Segoe UI, sans-serif";
     var label = nome.length > 22 ? nome.substring(0, 20) + "..." : nome;
-    ctx.fillText(label, 0, 0);
-    ctx.restore();
+    ctx.fillText(label, 0, 0); ctx.restore();
   }
 }
-
 function desenharPizza(ctx, canvas, entries, param, legendaEl) {
   var total = 0;
   for (var i = 0; i < entries.length; i++) total += entries[i][1];
@@ -1392,7 +1248,6 @@ function desenharPizza(ctx, canvas, entries, param, legendaEl) {
     adicionarLegenda(legendaEl, nome, qtd, cor);
   }
 }
-
 function desenharRosca(ctx, canvas, entries, param, legendaEl) {
   var total = 0;
   for (var i = 0; i < entries.length; i++) total += entries[i][1];
@@ -1419,7 +1274,6 @@ function desenharRosca(ctx, canvas, entries, param, legendaEl) {
   ctx.fillStyle = "#94a3b8"; ctx.font = "12px Segoe UI, sans-serif";
   ctx.fillText("total", cx, cy + 14);
 }
-
 function adicionarLegenda(el, nome, qtd, cor) {
   var item = document.createElement('span');
   item.style.cssText = "display:inline-flex;align-items:center;gap:6px;font-size:.8rem;color:#94a3b8;background:#1e293b;padding:4px 10px;border-radius:6px;border:1px solid #334155;";
@@ -1427,7 +1281,6 @@ function adicionarLegenda(el, nome, qtd, cor) {
   item.innerHTML = '<span style="width:12px;height:12px;background:' + cor + ';border-radius:3px;display:inline-block;"></span> ' + nome + extra;
   el.appendChild(item);
 }
-
 function roundRect(ctx, x, y, w, h, r) {
   if (w < 2 * r) r = w / 2;
   if (h < 2 * r) r = h / 2;
@@ -1439,7 +1292,6 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.arcTo(x, y, x + w, y, r);
   ctx.closePath();
 }
-
 function baixarGraficoPNG() {
   var canvas = document.getElementById('canvasCustom');
   var link = document.createElement('a');
@@ -1449,7 +1301,7 @@ function baixarGraficoPNG() {
 }
 
 /* ============================================================
-   11) RELATÓRIO PDF
+   RELATÓRIO PDF
    ============================================================ */
 function sincronizarSubtituloRelatorio() {
   var mes = document.getElementById('relMes').value;
@@ -1482,11 +1334,7 @@ function filtrarDadosRelatorio() {
     return true;
   });
 }
-var LABELS_COLUNAS = {
-  data: "Data", carro: "Carro", rota: "Rota", classe: "Classe",
-  motorista: "Motorista", agente: "Agente", horaSaida: "Saída",
-  horaOcorrencia: "Ocorrência (hora)", ocorrencia: "Ocorrência", observacoes: "Observações"
-};
+var LABELS_COLUNAS = { data: "Data", carro: "Carro", rota: "Rota", classe: "Classe", motorista: "Motorista", agente: "Agente", horaSaida: "Saída", horaOcorrencia: "Ocorrência (hora)", ocorrencia: "Ocorrência", observacoes: "Observações" };
 function montarHTMLRelatorio() {
   var titulo = document.getElementById('tituloRelatorio').value || "Relatório Operacional";
   var subtitulo = document.getElementById('subtituloRelatorio').value;
@@ -1496,18 +1344,15 @@ function montarHTMLRelatorio() {
   var filtrados = filtrarDadosRelatorio();
   var agora = new Date();
   var dataEmissao = agora.toLocaleDateString('pt-BR') + " às " + agora.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-
   var total = filtrados.length;
   var semOcorr = filtrados.filter(function(d) { return classificarOcorrencia(d.ocorrencia) === "ok"; }).length;
   var passagem = filtrados.filter(function(d) { return classificarOcorrencia(d.ocorrencia) === "bad"; }).length;
   var outras = total - semOcorr - passagem;
   var veiculos = new Set(filtrados.map(function(d) { return d.carro; })).size;
   var agentes = new Set(filtrados.map(function(d) { return d.agente; }).filter(function(a) { return a && a !== "Não há"; })).size;
-
   var thead = "<tr>";
   for (var i = 0; i < colunas.length; i++) thead += "<th>" + (LABELS_COLUNAS[colunas[i]] || colunas[i]) + "</th>";
   thead += "</tr>";
-
   var tbody = "";
   if (!filtrados.length) {
     tbody = '<tr><td colspan="' + colunas.length + '" style="text-align:center;padding:20px;color:#666;">Nenhum registro encontrado.</td></tr>';
@@ -1523,7 +1368,6 @@ function montarHTMLRelatorio() {
       tbody += "</tr>";
     }
   }
-
   return '<div style="font-family:Arial,Helvetica,sans-serif;color:#000;padding:10px;">' +
     '<div style="border-bottom:3px solid #0f172a;padding-bottom:10px;margin-bottom:16px;">' +
       '<h1 style="font-size:18px;margin:0 0 4px 0;color:#0f172a;">' + titulo + '</h1>' +
@@ -1554,13 +1398,13 @@ function previsualizarRelatorio() {
 function gerarRelatorioPDF() {
   var html = montarHTMLRelatorio();
   var janela = window.open('', '_blank', 'width=1000,height=800');
-  if (!janela) { alert('Permita pop-ups para gerar o relatório.'); return; }
+  if (!janela) { alert('Permita pop-ups.'); return; }
   janela.document.write(
     '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Relatório — Frota Atlântico</title>' +
     '<style>@page{size:A4 landscape;margin:12mm;}body{margin:0;padding:0;font-family:Arial,sans-serif;}@media print{.no-print{display:none!important;}body{padding:0;}}@media screen{body{padding:20px;background:#e5e7eb;}.page{background:#fff;max-width:1100px;margin:0 auto;padding:20px;box-shadow:0 2px 8px rgba(0,0,0,.2);}}</style></head><body>' +
     '<div class="no-print" style="text-align:center;margin-bottom:16px;padding:12px;background:#fff;border-radius:8px;">' +
       '<button onclick="window.print()" style="background:#22c55e;color:#fff;border:none;padding:10px 20px;border-radius:6px;font-size:14px;font-weight:bold;cursor:pointer;">Imprimir / Salvar como PDF</button>' +
-      '<span style="margin-left:12px;font-size:13px;color:#666;">Dica: escolha "Salvar como PDF" no destino.</span>' +
+      '<span style="margin-left:12px;font-size:13px;color:#666;">Dica: escolha "Salvar como PDF".</span>' +
     '</div>' +
     '<div class="page">' + html + '</div></body></html>'
   );
@@ -1569,13 +1413,12 @@ function gerarRelatorioPDF() {
 }
 
 /* ============================================================
-   12) RENDER DASHBOARD
+   RENDER
    ============================================================ */
 function render() {
   var mes = document.getElementById("mes").value;
   var classe = document.getElementById("classe").value;
   var busca = document.getElementById("busca").value.trim().toLowerCase();
-
   var filtrados = dados.filter(function(d) {
     if (mes !== "all" && d.data.indexOf(mes) !== 0) return false;
     if (classe !== "all" && d.classe !== classe) return false;
@@ -1585,14 +1428,12 @@ function render() {
     }
     return true;
   });
-
   var total = filtrados.length;
   var semOcorr = filtrados.filter(function(d) { return classificarOcorrencia(d.ocorrencia) === "ok"; }).length;
   var passagem = filtrados.filter(function(d) { return classificarOcorrencia(d.ocorrencia) === "bad"; }).length;
   var outras = total - semOcorr - passagem;
   var veiculos = new Set(filtrados.map(function(d) { return d.carro; })).size;
   var agentes = new Set(filtrados.map(function(d) { return d.agente; }).filter(function(a) { return a && a !== "Não há"; })).size;
-
   document.getElementById("kpis").innerHTML =
     '<div class="kpi"><div class="label">Total de registros</div><div class="value accent">' + total + '</div></div>' +
     '<div class="kpi"><div class="label">Sem ocorrências</div><div class="value green">' + semOcorr + '</div></div>' +
@@ -1600,7 +1441,6 @@ function render() {
     '<div class="kpi"><div class="label">Outras ocorrências</div><div class="value yellow">' + outras + '</div></div>' +
     '<div class="kpi"><div class="label">Veículos distintos</div><div class="value">' + veiculos + '</div></div>' +
     '<div class="kpi"><div class="label">Agentes ativos</div><div class="value">' + agentes + '</div></div>';
-
   renderBars("chartOcorrencias", contar(filtrados, "ocorrencia"), function(nome) {
     var c = classificarOcorrencia(nome);
     return c === "ok" ? "#22c55e" : c === "bad" ? "#ef4444" : c === "warn" ? "#f59e0b" : "#64748b";
@@ -1608,11 +1448,10 @@ function render() {
   renderBars("chartClasse", contar(filtrados, "classe"), corClasse);
   renderBars("chartMotoristas", contar(filtrados.filter(function(d) { return d.motorista !== "—"; }), "motorista").slice(0, 10));
   renderBars("chartAgentes", contar(filtrados.filter(function(d) { return d.agente !== "Não há"; }), "agente").slice(0, 10), function() { return "#10b981"; });
-
   document.getElementById("count").textContent = total + " registro(s)";
   var tbody = document.getElementById("tbody");
   if (!filtrados.length) {
-    tbody.innerHTML = '<tr><td colspan="8" class="empty">Nenhum registro encontrado com os filtros atuais.</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="empty">Nenhum registro encontrado.</td></tr>';
     return;
   }
   tbody.innerHTML = filtrados.map(function(d) {
@@ -1621,23 +1460,17 @@ function render() {
     var tagLabel = cls === "ok" ? "OK" : cls === "bad" ? "Crítico" : cls === "warn" ? "Atenção" : "Neutro";
     var horaSaidaExibir = (d.horaSaida && d.horaSaida.trim() !== "") ? d.horaSaida : "—";
     var horaOcorrenciaExibir = (d.horaOcorrencia && d.horaOcorrencia.trim() !== "") ? d.horaOcorrencia : "—";
-
     var acoesHtml;
     if (isAdmin()) {
       acoesHtml = '<button class="btn btn-edit" onclick="editarRegistro(\'' + d.id + '\')">Editar</button>' +
                   '<button class="btn btn-delete" onclick="excluirRegistro(\'' + d.id + '\')">Excluir</button>';
-    } else {
-      acoesHtml = '<span class="meta-sub">—</span>';
-    }
-
+    } else { acoesHtml = '<span class="meta-sub">—</span>'; }
     var corTag = corClasse(d.classe);
-
     return '<tr>' +
       '<td>' + formatarData(d.data) + '</td>' +
       '<td><strong>' + d.carro + '</strong><div class="meta-sub">' + d.rota + '</div></td>' +
       '<td><span class="tag" style="background:' + corTag + '22;color:' + corTag + ';border:1px solid ' + corTag + '55;">' + d.classe + '</span></td>' +
-      '<td>' + d.motorista + '</td>' +
-      '<td>' + d.agente + '</td>' +
+      '<td>' + d.motorista + '</td><td>' + d.agente + '</td>' +
       '<td><div class="meta-sub">Saída: ' + horaSaidaExibir + '</div><div class="meta-sub">Ocorr.: ' + horaOcorrenciaExibir + '</div></td>' +
       '<td><span class="tag ' + tagClass + '">' + tagLabel + '</span><div>' + d.ocorrencia + '</div>' +
         (d.observacoes ? '<div class="obs-text">' + d.observacoes + '</div>' : '') + '</td>' +
@@ -1652,30 +1485,24 @@ function formatarData(iso) {
 }
 
 /* ============================================================
-   13) INICIALIZAÇÃO
+   INICIALIZAÇÃO
    ============================================================ */
 function popularSelectRotas() {
   var select = document.getElementById('novoRota');
   if (!select) return;
-
   var placeholder = select.querySelector('option[value=""]');
   select.innerHTML = '';
-  if (placeholder) {
-    select.appendChild(placeholder);
-  } else {
+  if (placeholder) select.appendChild(placeholder);
+  else {
     var optPh = document.createElement('option');
-    optPh.value = '';
-    optPh.textContent = '— Selecione a rota —';
+    optPh.value = ''; optPh.textContent = '— Selecione a rota —';
     select.appendChild(optPh);
   }
-
   for (var i = 0; i < ROTAS.length; i++) {
     var opt = document.createElement('option');
-    opt.value = ROTAS[i];
-    opt.textContent = ROTAS[i];
+    opt.value = ROTAS[i]; opt.textContent = ROTAS[i];
     select.appendChild(opt);
   }
-
   var optOutra = document.createElement('option');
   optOutra.value = '__OUTRA_ROTA__';
   optOutra.textContent = '➕ Outra rota (digitar)';
@@ -1687,7 +1514,6 @@ async function iniciarApp() {
     document.getElementById('loginOverlay').style.display = 'none';
     document.getElementById('btnSair').style.display = 'block';
     aplicarPermissoesUI();
-
     await carregarDados();
     popularSelectRotas();
     ajustarAgentePorClasse();
@@ -1697,15 +1523,8 @@ async function iniciarApp() {
     sincronizarSubtituloRelatorio();
     atualizarInfoBackup();
   } catch (e) {
-    console.error("[Init] Erro ao iniciar app:", e);
+    console.error("[Init] Erro:", e);
     mostrarLoader(false);
-    try {
-      popularSelectRotas();
-      ajustarAgentePorClasse();
-      ajustarOcorrenciaOutra();
-      ajustarRotaOutra();
-      render();
-    } catch (e2) { console.error(e2); }
   }
 }
 
@@ -1715,7 +1534,6 @@ function inicializar() {
     var classeEl = document.getElementById("classe");
     var buscaEl = document.getElementById("busca");
     var limparEl = document.getElementById("limpar");
-
     if (mesEl) mesEl.addEventListener("change", render);
     if (classeEl) classeEl.addEventListener("change", render);
     if (buscaEl) buscaEl.addEventListener("input", render);
@@ -1725,7 +1543,6 @@ function inicializar() {
       document.getElementById("busca").value = "";
       render();
     });
-
     var relMes = document.getElementById('relMes');
     var relClasse = document.getElementById('relClasse');
     if (relMes) relMes.addEventListener('change', sincronizarSubtituloRelatorio);
@@ -1735,42 +1552,23 @@ function inicializar() {
     ajustarRotaOutra();
     ajustarOcorrenciaOutra();
 
-    if (carregarPerfilLocal()) {
-      iniciarApp();
-    } else {
-      document.getElementById('loginOverlay').style.display = 'flex';
-    }
-
-    if (supabaseInitError) {
-      console.warn("[Init] Supabase não inicializado:", supabaseInitError.message);
-      var erroEl = document.getElementById('loginErro');
-      if (erroEl && !localStorage.getItem('frota_auth_user')) {
-        erroEl.textContent = "Aviso: banco de dados indisponível. O login local ainda funciona, mas os dados não serão carregados. Detalhe: " + supabaseInitError.message;
-        erroEl.style.display = 'block';
-      }
-    }
+    if (carregarPerfilLocal()) iniciarApp();
+    else document.getElementById('loginOverlay').style.display = 'flex';
 
     setTimeout(function() {
       var loader = document.getElementById('loader');
-      if (loader && loader.style.display === 'flex') {
-        console.warn("[Init] Timeout de segurança do loader acionado.");
-        loader.style.display = 'none';
-      }
-    }, 15000);
-
+      if (loader && loader.style.display === 'flex') loader.style.display = 'none';
+    }, 20000);
   } catch (e) {
-    console.error("[Init] Erro crítico na inicialização:", e);
+    console.error("[Init] Erro crítico:", e);
     mostrarLoader(false);
     var ov = document.getElementById('loginOverlay');
     if (ov) ov.style.display = 'flex';
   }
 }
 
-if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', inicializar);
-} else {
-  inicializar();
-}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', inicializar);
+else inicializar();
 </script>
 </body>
 </html>
