@@ -378,6 +378,22 @@
 
 /* ============================================================
    API REST DIRETA — SEM DEPENDER DO CDN SUPABASE-JS
+   ============================================================
+   ⚠️ CORREÇÃO DO PONTO 6 (ordenação determinística):
+   - dbSelectAll agora usa:  order=data.desc,created_at.desc
+   - appParaDb envia created_at SOMENTE em inserções (não em updates)
+   - Para usar created_at, rode UMA VEZ no SQL Editor do Supabase:
+
+       ALTER TABLE registros
+         ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now();
+
+       -- (opcional) preencher retroativamente:
+       UPDATE registros SET created_at = now() WHERE created_at IS NULL;
+
+   - Se você NÃO quiser/puder criar a coluna, troque o order para:
+       order=data.desc,id.asc
+     (funciona sempre, mas UUID v4 é aleatório → ordem "estável" porém
+      não cronológica; serve só para eliminar o empate imprevisível).
    ============================================================ */
 var SUPABASE_URL = "https://rurqsxauamffomgzvsof.supabase.co";
 var SUPABASE_ANON_KEY = "sb_publishable_boVNYKdO0F6po6XcyaaIcQ_nGDmgoFG";
@@ -408,7 +424,8 @@ async function apiRequest(method, endpoint, body, extraHeaders) {
   return text ? JSON.parse(text) : null;
 }
 
-async function dbSelectAll() { return await apiRequest('GET', 'registros?select=*&order=data.desc'); }
+/* >>> PONTO 6: order com critério de desempate <<< */
+async function dbSelectAll() { return await apiRequest('GET', 'registros?select=*&order=data.desc,created_at.desc'); }
 async function dbInsert(record) { return await apiRequest('POST', 'registros', record, { 'Prefer': 'return=representation' }); }
 async function dbInsertMany(records) { return await apiRequest('POST', 'registros', records, { 'Prefer': 'return=representation' }); }
 async function dbUpdate(id, record) { return await apiRequest('PATCH', 'registros?id=eq.' + encodeURIComponent(id), record, { 'Prefer': 'return=representation' }); }
@@ -491,14 +508,18 @@ async function testarConexao() {
   }
 
   try {
-    out.push("\n[3] Buscar todos os registros...");
+    out.push("\n[3] Buscar todos os registros (order=data.desc,created_at.desc)...");
     var registros = await dbSelectAll();
     out.push("    Resultado: " + (registros ? registros.length : 0) + " registro(s)");
     if (registros && registros.length > 0) {
       out.push("    Amostra do primeiro: " + JSON.stringify(registros[0]).substring(0, 300));
+      out.push("    Possui created_at? " + (registros[0].created_at ? "SIM (" + registros[0].created_at + ")" : "NÃO — rode o ALTER TABLE indicado no topo do script"));
     }
   } catch (e) {
     out.push("    ❌ FALHOU: " + e.message);
+    out.push("    ⚠️ Se o erro for 'column created_at does not exist', rode no SQL Editor:");
+    out.push("       ALTER TABLE registros ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now();");
+    out.push("    Ou troque o order em dbSelectAll() para: order=data.desc,id.asc");
   }
 
   var texto = out.join("\n");
@@ -544,16 +565,25 @@ function dbParaApp(r) {
     id: r.id, data: r.data, carro: r.carro, rota: r.rota, classe: r.classe,
     horaSaida: r.hora_saida || "", horaOcorrencia: r.hora_ocorrencia || "",
     motorista: r.motorista || "—", agente: r.agente,
-    ocorrencia: r.ocorrencia, observacoes: r.observacoes || ""
+    ocorrencia: r.ocorrencia, observacoes: r.observacoes || "",
+    /* >>> PONTO 6: preserva created_at para exibição/depuração (opcional) <<< */
+    createdAt: r.created_at || null
   };
 }
 function appParaDb(d) {
-  return {
+  var out = {
     data: d.data, carro: d.carro, rota: d.rota, classe: d.classe,
     hora_saida: d.horaSaida || null, hora_ocorrencia: d.horaOcorrencia,
     motorista: d.motorista === "—" ? null : d.motorista,
     agente: d.agente, ocorrencia: d.ocorrencia, observacoes: d.observacoes || null
   };
+  /* >>> PONTO 6: envia created_at SOMENTE se o objeto ainda não tem id
+         (i.e., em inserção). Em updates NÃO sobrescreve o created_at
+         original, preservando a ordem cronológica de criação. <<< */
+  if (!d.id) {
+    out.created_at = new Date().toISOString();
+  }
+  return out;
 }
 
 var dados = [];
@@ -627,7 +657,18 @@ async function restaurarBackupLocal() {
   try {
     backupLocal("antes-de-restaurar");
     await dbDeleteAll();
-    var paraInserir = registros.map(function(d) { var it = appParaDb(d); delete it.id; return it; });
+    /* >>> PONTO 6: ao restaurar, removemos id E createdAt antigos para que
+           o created_at seja regerado no momento da re-inserção (ordem do array
+           de backup vira a ordem cronológica real). <<< */
+    var paraInserir = registros.map(function(d) {
+      var it = appParaDb(d);
+      delete it.id;
+      delete it.created_at; // appParaDb seta created_at = now() para itens sem id
+      var fresh = appParaDb({ data:d.data, carro:d.carro, rota:d.rota, classe:d.classe,
+        horaSaida:d.horaSaida, horaOcorrencia:d.horaOcorrencia, motorista:d.motorista,
+        agente:d.agente, ocorrencia:d.ocorrencia, observacoes:d.observacoes });
+      return fresh;
+    });
     await dbInsertMany(paraInserir);
     await carregarDados();
     render();
@@ -735,7 +776,10 @@ async function carregarDados() {
     // Apenas admin vê o erro detalhado
     if (isAdmin()) {
       setTimeout(function() {
-        alert("Erro ao carregar dados do banco:\n\n" + e.message + "\n\nClique em '🔍 Testar conexão' para diagnosticar.");
+        alert("Erro ao carregar dados do banco:\n\n" + e.message +
+          "\n\nClique em '🔍 Testar conexão' para diagnosticar." +
+          "\n\n⚠️ Se a coluna created_at não existir, rode no SQL Editor do Supabase:" +
+          "\n   ALTER TABLE registros ADD COLUMN IF NOT EXISTS created_at timestamptz DEFAULT now();");
       }, 200);
     }
   } finally {
@@ -857,6 +901,9 @@ async function salvarNovoRegistro(event) {
     agente: agenteFinal, ocorrencia: ocoFinal,
     observacoes: document.getElementById('novoObservacoes').value.trim()
   };
+  /* >>> PONTO 6: para UPDATE, precisamos do id no objeto para que appParaDb
+         NÃO envie created_at (evita sobrescrever). <<< */
+  if (editandoId) item.id = editandoId;
 
   var btnSalvar = document.getElementById('btnSalvar');
   btnSalvar.disabled = true;
